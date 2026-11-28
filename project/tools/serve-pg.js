@@ -292,12 +292,14 @@ function seedDb() {
     { id: "Usr06", regNumber: "UA/pg2026/000012", email: "demo.staff@gmail.com", role: "Staff", fullName: "Dr. Grace Obi", firstLogin: false, active: true, status: "Approved", createdAt: now },
     { id: "Usr07", regNumber: "UA/pg2026/000013", email: "demo.inspector@gmail.com", role: "Submission_Inspector", fullName: "Dr. Samuel Eze", firstLogin: false, active: true, status: "Approved", createdAt: now },
     { id: "Usr08", regNumber: "UA/pg2026/000003", email: "demo.phd2@gmail.com", role: "Student", fullName: "Ngozi Obi", firstLogin: false, active: true, status: "Approved", createdAt: now },
+    { id: "Usr09", regNumber: "UA/pg2026/000004", email: "demo.student5@gmail.com", role: "Student", fullName: "Tunde Adeyemi", firstLogin: false, active: true, status: "Approved", createdAt: now },
   ];
   const students = [
     { id: "Stu01", regNumber: "UA/pg2026/000001", surname: "Okafor", firstName: "Chinedu", otherNames: "Emeka", gender: "Male", phoneNumber: "08012345678", email: "demo.student1@gmail.com", faculty: "Faculty of Physical Sciences", department: "Physics", programme: "MSc", specialisation: "Experimental Solid-State Physics", passportFileId: "", passportUrl: "", mainSupervisorId: "Stf01", coSupervisorId: "Stf02", coSupervisor2Id: "", currentStage: "4 - Proposal Submission", yearOfAdmission: 2026, createdAt: now, updatedAt: now },
     { id: "Stu02", regNumber: "UA/pg2026/000002", surname: "Adamu", firstName: "Fatima", otherNames: "Yusuf", gender: "Female", phoneNumber: "08098765432", email: "demo.student2@gmail.com", faculty: "Faculty of Physical Sciences", department: "Physics", programme: "PhD", specialisation: "Nuclear Physics", passportFileId: "", passportUrl: "", mainSupervisorId: "", coSupervisorId: "", coSupervisor2Id: "", currentStage: "1 - Admission", yearOfAdmission: 2026, createdAt: now, updatedAt: now },
     { id: "Stu03", regNumber: "26/408PHYX/040", surname: "Eze", firstName: "Blessing", otherNames: "Chidi", gender: "Female", phoneNumber: "08055556666", email: "demo.student4@gmail.com", faculty: "Faculty of Physical Sciences", department: "Physics", programme: "PhD", specialisation: "Solar Physics", passportFileId: "", passportUrl: "", mainSupervisorId: "Stf01", coSupervisorId: "", coSupervisor2Id: "Stf03", currentStage: "8 - Progress Report", yearOfAdmission: 2026, createdAt: now, updatedAt: now },
     { id: "Stu04", regNumber: "UA/pg2026/000003", surname: "Obi", firstName: "Ngozi", otherNames: "Nneka", gender: "Female", phoneNumber: "08011112222", email: "demo.phd2@gmail.com", faculty: "Faculty of Physical Sciences", department: "Physics", programme: "PhD", specialisation: "Nuclear Physics", passportFileId: "", passportUrl: "", mainSupervisorId: "Stf01", coSupervisorId: "", coSupervisor2Id: "", currentStage: "10b - Internal Examination II (PhD)", yearOfAdmission: 2026, createdAt: now, updatedAt: now },
+    { id: "Stu05", regNumber: "UA/pg2026/000004", surname: "Adeyemi", firstName: "Tunde", otherNames: "", gender: "Male", phoneNumber: "08022223333", email: "demo.student5@gmail.com", faculty: "Faculty of Physical Sciences", department: "Physics", programme: "MSc", specialisation: "Theoretical Physics", passportFileId: "", passportUrl: "", mainSupervisorId: "Stf04", coSupervisorId: "", coSupervisor2Id: "", currentStage: "3 - Supervisor Allocation", yearOfAdmission: 2026, createdAt: now, updatedAt: now },
   ];
   const staff = [
     { id: "Stf01", fullName: "Dr. Bala Ahmed", email: "bala.ahmed@uniabuja.edu.ng", rank: "Senior Lecturer", specialisation: "Solid-State Physics", active: true, createdAt: now },
@@ -312,6 +314,7 @@ function seedDb() {
     { id: "Sub01", regNumber: "UA/pg2026/000001", type: "Research Proposal", driveFileUrls: "https://drive.google.com/file/d/EXAMPLE1", status: "Approved", inspectorComments: "Good work", supervisorNotes: "Reviewed by Dr. Bala", createdBy: "Usr01", createdAt: "2026-06-15 10:00:00", updatedAt: "2026-06-20 14:00:00" },
     { id: "Sub02", regNumber: "UA/pg2026/000001", type: "Progress Report", driveFileUrls: "https://drive.google.com/file/d/EXAMPLE2", status: "Submitted", inspectorComments: "", supervisorNotes: "", createdBy: "Usr01", createdAt: "2026-09-20 14:30:00", updatedAt: "2026-09-20 14:30:00" },
     { id: "Sub03", regNumber: "26/408PHYX/040", type: "Seminar Presentation", driveFileUrls: "https://drive.google.com/file/d/EXAMPLE3", status: "Changes Requested", inspectorComments: "Please expand section 3", supervisorNotes: "", createdBy: "Usr03", createdAt: "2026-07-01 09:15:00", updatedAt: "2026-07-02 10:00:00" },
+    { id: "Sub04", regNumber: "UA/pg2026/000004", type: "Research Proposal", driveFileUrls: "https://drive.google.com/file/d/EXAMPLE4", status: "Approved", inspectorComments: "Looks good", supervisorNotes: "", createdBy: "Usr09", createdAt: "2026-10-20 10:30:00", updatedAt: "2026-10-20 10:30:00" },
   ];
   const announcements = [
     { id: "Ann01", title: "Welcome to 2026/2027 Session", body: "Department of Physics Postgraduate Journey is now live. Register and await approval.", active: true, createdBy: "Usr04", createdAt: "2026-10-01 08:00:00" },
@@ -331,6 +334,7 @@ function seedDb() {
     { id: "Mtg01", regNumber: "UA/pg2026/000001", date: "2026-11-05", time: "11:00", venue: "Supervisor's office", notes: "Progress discussion.", status: "Scheduled" },
     { id: "Mtg02", regNumber: "UA/pg2026/000001", date: "2026-12-03", time: "11:00", venue: "Supervisor's office", notes: "Draft proposal review.", status: "Scheduled" },
     { id: "Mtg03", regNumber: "26/408PHYX/040", date: "2026-11-10", time: "14:00", venue: "Physics Seminar Room", notes: "Chapter review.", status: "Scheduled" },
+    { id: "Mtg04", regNumber: "UA/pg2026/000004", date: "2026-11-18", time: "10:00", venue: "Supervisor's office", notes: "Proposal planning.", status: "Scheduled" },
   ];
   const presentationIntents = [
     { id: "Pin01", regNumber: "UA/pg2026/000001", kind: "Proposal Presentation", preferredMonth: "2026-11", note: "Draft proposal is ready for departmental defence.", status: "Pending Supervisors",
@@ -364,7 +368,7 @@ function mockCo2Id_(stu) {
   return stu && /phd/i.test(String(stu.programme || '')) ? String(stu.coSupervisor2Id || '') : '';
 }
 function mockPresentationStaffId_(user) {
-  if (!user || ["Staff", "PG_Coordinator", "HoD"].indexOf(user.role) === -1) return "";
+  if (!user || ["Staff", "PG_Coordinator", "HoD", "Submission_Inspector"].indexOf(user.role) === -1) return "";
   if (DB.staff.some((x) => String(x.id) === String(user.id))) return String(user.id);
   if (DB.staff.some((x) => String(x.id) === String(user.regNumber))) return String(user.regNumber);
   const email = String(user.email || "").toLowerCase();
@@ -374,7 +378,13 @@ function mockPresentationStaffId_(user) {
   st = name && DB.staff.find((x) => String(x.fullName || "").trim().toLowerCase() === name);
   return st ? String(st.id) : "";
 }
-function publicUser(u) { return { id: u.id, regNumber: u.regNumber, role: u.role, fullName: u.fullName, email: u.email, status: u.status, firstLogin: !!u.firstLogin }; }
+function mockSupervises_(u) {
+  if (!u || ["Staff", "PG_Coordinator", "HoD", "Submission_Inspector"].indexOf(u.role) === -1) return false;
+  if (u.role === "Staff") return true;
+  const sid = mockPresentationStaffId_(u);
+  return !!sid && DB.students.some((s) => String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid);
+}
+function publicUser(u) { return { id: u.id, regNumber: u.regNumber, role: u.role, fullName: u.fullName, email: u.email, status: u.status, firstLogin: !!u.firstLogin, supervises: mockSupervises_(u) }; }
 function requireUser(token) {
   const id = DB.sessions[token];
   if (!id) throw new Error("Session expired. Please sign in again.");
@@ -531,8 +541,9 @@ const API = {
     let meetings = [];
     if (user.role === "Student") {
       meetings = DB.meetings.filter((m) => m.regNumber === user.regNumber);
-    } else if (user.role === "Staff") {
-      const regs = DB.students.filter((s) => s.mainSupervisorId === user.id || s.coSupervisorId === user.id || s.coSupervisor2Id === user.id).map((s) => s.regNumber);
+    } else if (["Staff", "Submission_Inspector"].indexOf(user.role) !== -1) {
+      const sid = mockPresentationStaffId_(user);
+      const regs = DB.students.filter((s) => String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid).map((s) => s.regNumber);
       meetings = DB.meetings.filter((m) => regs.indexOf(m.regNumber) !== -1);
     }
     return {
@@ -595,11 +606,12 @@ const API = {
   api_listSubmissions(token) {    const user = requireUser(token);
     let list;
     if (user.role === "Student") list = DB.submissions.filter((s) => s.regNumber === user.regNumber);
-    else if (user.role === "Staff") {
-      const regs = DB.students.filter((s) => s.mainSupervisorId === user.id || s.coSupervisorId === user.id || s.coSupervisor2Id === user.id).map((s) => s.regNumber);
-      list = DB.submissions.filter((s) => regs.indexOf(s.regNumber) !== -1);
-    } else if (user.role === "Submission_Inspector") {
-      list = DB.submissions.filter((s) => s.status === "Submitted" || s.status === "Changes Requested");
+    else if (["Staff", "Submission_Inspector"].indexOf(user.role) !== -1) {
+      const sid = mockPresentationStaffId_(user);
+      const regs = DB.students.filter((s) => String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid).map((s) => s.regNumber);
+      list = DB.submissions.filter((s) => user.role !== "Submission_Inspector"
+        ? regs.indexOf(s.regNumber) !== -1
+        : s.status === "Submitted" || s.status === "Changes Requested" || regs.indexOf(s.regNumber) !== -1);
     } else list = DB.submissions.slice();
     return list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((s) => {
       const stu = DB.students.find((x) => x.regNumber === s.regNumber);
@@ -808,9 +820,14 @@ const API = {
   },
   api_addSupervisoryNote(token, submissionId, note) {
     const user = requireUser(token);
-    assertRole(user, ["Staff", "PG_Coordinator"]);
+    assertRole(user, ["Staff", "PG_Coordinator", "HoD", "Submission_Inspector"]);
     const sub = DB.submissions.find((s) => s.id === submissionId);
     if (!sub) throw new Error("Submission not found.");
+    if (["Staff", "Submission_Inspector"].indexOf(user.role) !== -1) {
+      const noteStu = DB.students.find((s) => s.regNumber === sub.regNumber), sid = mockPresentationStaffId_(user);
+      const assigned = noteStu && sid && [noteStu.mainSupervisorId, noteStu.coSupervisorId, mockCo2Id_(noteStu)].map(String).indexOf(String(sid)) !== -1;
+      if (!assigned) throw new Error("Not your student.");
+    }
     sub.supervisorNotes = (sub.supervisorNotes ? sub.supervisorNotes + " | " : "") + note;
     sub.updatedAt = now();
     return true;
@@ -830,7 +847,7 @@ const API = {
   },
   api_getStaffDashboard(token) {
     const user = requireUser(token);
-    assertRole(user, ["Staff", "PG_Coordinator", "HoD"]);
+    assertRole(user, ["Staff", "PG_Coordinator", "HoD", "Submission_Inspector"]);
     const sid = mockPresentationStaffId_(user);
     const mine = DB.students.filter((s) => String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid);
     const regs = mine.map((s) => s.regNumber);
@@ -1168,7 +1185,13 @@ window.__PG_MOCK_API__ = (function () {
     DB.notifications.push({ id: nextId('Note'), regNumber: reg, text: text, read: false, createdAt: now() });
   }
   function fullNameOf(s) { return [s.firstName, s.otherNames, s.surname].filter(Boolean).join(' '); }
-  function publicUser(u) { return { id: u.id, regNumber: u.regNumber, role: u.role, fullName: u.fullName, email: u.email, status: u.status, firstLogin: !!u.firstLogin }; }
+  function mockSupervises_(u) {
+    if (!u || ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'].indexOf(u.role) === -1) return false;
+    if (u.role === 'Staff') return true;
+    var sid = presentationStaffId(u);
+    return !!sid && DB.students.some(function (s) { return String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid; });
+  }
+  function publicUser(u) { return { id: u.id, regNumber: u.regNumber, role: u.role, fullName: u.fullName, email: u.email, status: u.status, firstLogin: !!u.firstLogin, supervises: mockSupervises_(u) }; }
   function requireUser(token) {
     var id = DB.sessions[token];
     if (!id) throw new Error('Session expired. Please sign in again.');
@@ -1210,7 +1233,7 @@ window.__PG_MOCK_API__ = (function () {
   var PRESENTATION_ACTIVE = ['Pending Supervisors', 'Pending Coordinator', 'Returned'];
   function presentationMeta(kind) { return PRESENTATION_INTENTS[kind] || null; }
   function presentationStaffId(user) {
-    if (!user || ['Staff', 'PG_Coordinator', 'HoD'].indexOf(user.role) === -1) return '';
+    if (!user || ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'].indexOf(user.role) === -1) return '';
     if (find(DB.staff, function (x) { return String(x.id) === String(user.id); })) return String(user.id);
     if (find(DB.staff, function (x) { return String(x.id) === String(user.regNumber); })) return String(user.regNumber);
     var em = String(user.email || '').toLowerCase();
@@ -1250,7 +1273,7 @@ window.__PG_MOCK_API__ = (function () {
     if (viewer && viewer.role === 'Student') {
       v.canEdit = ['Pending Supervisors', 'Returned'].indexOf(v.status) > -1;
       v.canWithdraw = PRESENTATION_ACTIVE.indexOf(v.status) > -1;
-    } else if (viewer && ['Staff', 'PG_Coordinator', 'HoD'].indexOf(viewer.role) > -1 && stu) {
+    } else if (viewer && ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'].indexOf(viewer.role) > -1 && stu) {
       var sid = presentationStaffId(viewer);
       var isMain = sid && String(stu.mainSupervisorId) === sid;
       var isCo = sid && String(stu.coSupervisorId) === sid;
@@ -1391,11 +1414,12 @@ window.__PG_MOCK_API__ = (function () {
       var user = requireUser(token);
       var list;
       if (user.role === 'Student') list = filter(DB.submissions, function (s) { return s.regNumber === user.regNumber; });
-      else if (user.role === 'Staff') {
-        var regs = filter(DB.students, function (s) { return s.mainSupervisorId === user.id || s.coSupervisorId === user.id || s.coSupervisor2Id === user.id; }).map(function (s) { return s.regNumber; });
-        list = filter(DB.submissions, function (s) { return regs.indexOf(s.regNumber) !== -1; });
-      } else if (user.role === 'Submission_Inspector') {
-        list = filter(DB.submissions, function (s) { return s.status === 'Submitted' || s.status === 'Changes Requested'; });
+      else if (['Staff', 'Submission_Inspector'].indexOf(user.role) !== -1) {
+        var sid = presentationStaffId(user);
+        var regs = filter(DB.students, function (s) { return String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid; }).map(function (s) { return s.regNumber; });
+        list = filter(DB.submissions, function (s) { return user.role !== 'Submission_Inspector'
+          ? regs.indexOf(s.regNumber) !== -1
+          : s.status === 'Submitted' || s.status === 'Changes Requested' || regs.indexOf(s.regNumber) !== -1; });
       } else list = DB.submissions.slice();
       return list.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }).map(function (s) {
         var stu = find(DB.students, function (x) { return x.regNumber === s.regNumber; });
@@ -1819,9 +1843,14 @@ window.__PG_MOCK_API__ = (function () {
     },
     api_addSupervisoryNote: function (token, submissionId, note) {
       var user = requireUser(token);
-      assertRole(user, ['Staff', 'PG_Coordinator']);
+      assertRole(user, ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector']);
       var sub = find(DB.submissions, function (s) { return s.id === submissionId; });
       if (!sub) throw new Error('Submission not found.');
+      if (['Staff', 'Submission_Inspector'].indexOf(user.role) !== -1) {
+        var noteStu = find(DB.students, function (s) { return s.regNumber === sub.regNumber; }), sid = presentationStaffId(user);
+        var assigned = noteStu && sid && [noteStu.mainSupervisorId, noteStu.coSupervisorId, mockCo2Id_(noteStu)].map(String).indexOf(String(sid)) !== -1;
+        if (!assigned) throw new Error('Not your student.');
+      }
       sub.supervisorNotes = (sub.supervisorNotes ? sub.supervisorNotes + ' | ' : '') + String(note);
       sub.updatedAt = now();
       return true;
@@ -1841,7 +1870,7 @@ window.__PG_MOCK_API__ = (function () {
     },
     api_getStaffDashboard: function (token) {
       var user = requireUser(token);
-      assertRole(user, ['Staff', 'PG_Coordinator', 'HoD']);
+      assertRole(user, ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector']);
       var sid = presentationStaffId(user);
       var mine = filter(DB.students, function (s) { return String(s.mainSupervisorId) === sid || String(s.coSupervisorId) === sid || String(mockCo2Id_(s)) === sid; });
       var regs = mine.map(function (s) { return s.regNumber; });
@@ -1914,7 +1943,7 @@ window.__PG_MOCK_API__ = (function () {
     },
     api_decidePresentationIntent: function (token, id, decision, note) {
       var user = requireUser(token);
-      assertRole(user, ['Staff', 'PG_Coordinator', 'HoD']);
+      assertRole(user, ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector']);
       decision = String(decision || '');
       if (['Approved', 'Declined'].indexOf(decision) === -1) throw new Error('Invalid decision.');
       note = String(note || '').trim().slice(0, 1200);

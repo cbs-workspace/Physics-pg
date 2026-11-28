@@ -1120,10 +1120,13 @@ function sendPortalMailNow_(opts) {
   return true;
 }
 
-/** Roles that may also be assigned as a student's Main / Co-supervisor and then act as one (PG Coordinator and HoD included). */
-var SUPERVISOR_ROLES_ = ['Staff', 'PG_Coordinator', 'HoD'];
+/** Roles that may be assigned as a student's Main / Co-supervisor and then act as one. A staff member can also hold
+ *  HoD, PG Coordinator or Submission Inspector, so all four remain eligible to supervise. */
+var SUPERVISOR_ROLES_ = ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'];
 var SUPERVISOR_ROLE_LABELS_ = ['Main Supervisor', 'Co-Supervisor', 'Second Co-supervisor'];
 function canSupervise_(user) { return !!user && SUPERVISOR_ROLES_.indexOf(user.role) !== -1; }
+/** Roles whose supervision is limited to students actually assigned to them; Coordinator and HoD keep their own oversight views. */
+function assignedSupervisor_(user) { return !!user && (user.role === 'Staff' || user.role === 'Submission_Inspector'); }
 /** The third supervisor slot is PhD-only: older/non-PhD rows with a value must never use it. */
 function co2IdFor_(stu) { return stu && isPhd_(stu.programme) ? String(stu.coSupervisor2Id || '') : ''; }
 /** All assigned supervisor IDs for a student, in approval order. */
@@ -1140,9 +1143,8 @@ function supervisorRoleFor_(stu, staffId) {
 }
 /** True when the login supervises at least one student (always true for plain Staff, so their dashboard never disappears). */
 function supervisesAny_(u) {
-  if (!u) return false;
+  if (!u || !canSupervise_(u)) return false;
   if (u.role === 'Staff') return true;
-  if (u.role !== 'PG_Coordinator' && u.role !== 'HoD') return false;
   try { return !!findWhere_('Students', function (s) { return supOf_(u, s); }); } catch (e) { return false; }
 }
 function publicUser_(u) {
@@ -2129,7 +2131,7 @@ function api_getPhotos(token, ids, size) {
   readTable_('Students').forEach(function (st) {
     if (!st.passportFileId) return;
     var ok = user.role === 'Student' ? String(st.regNumber) === String(user.regNumber)
-      : user.role === 'Staff' ? supOf_(user, st) : ['PG_Coordinator', 'HoD', 'SuperAdmin'].indexOf(user.role) > -1;
+      : assignedSupervisor_(user) ? supOf_(user, st) : ['PG_Coordinator', 'HoD', 'SuperAdmin'].indexOf(user.role) > -1;
     if (ok) allowed[String(st.passportFileId)] = 1;
   });
   /* P4: size === 'thumb' serves Drive's small generated thumbnail (a few KB), which fits the script cache and is shared by every user for
@@ -3572,10 +3574,14 @@ function api_updateSubmissionStatus() { var a = arguments; return withScriptLock
 
 function api_addSupervisoryNote_locked_(token, submissionId, note) {
   var user = requireUser_(token);
-  assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot add supervisory notes.');
+  assertRole_(user, SUPERVISOR_ROLES_, 'You cannot add supervisory notes.');
   if (!String(note || '').trim()) throw new Error('Note text is required.');
   var sub = findById_('Submissions', submissionId);
   if (!sub) throw new Error('Submission not found.');
+  if (assignedSupervisor_(user)) {
+    var noteStu = studentByReg_(sub.regNumber);
+    if (!noteStu || !supOf_(user, noteStu)) throw new Error('Not your student.');
+  }
   var existing = String(sub.supervisorNotes || '');
   var stamped = existing + (existing ? '\n' : '') + '[' + user.fullName + ', ' + nowIso_().slice(0, 10) + ']: ' + String(note).trim();
   updateRow_('Submissions', submissionId, { supervisorNotes: stamped, updatedAt: nowIso_() });
@@ -3912,7 +3918,7 @@ function api_listPublications(token, reg) {
   if (user.role === 'Student') one = studentByReg_(user.regNumber);
   else if (reg) one = threadStudent_(user, reg);
   else if (['PG_Coordinator', 'HoD'].indexOf(user.role) !== -1) students = readTable_('Students');
-  else if (user.role === 'Staff') students = readTable_('Students').filter(function (s) { return supOf_(user, s); });
+  else if (assignedSupervisor_(user)) students = readTable_('Students').filter(function (s) { return supOf_(user, s); });
   else throw new Error('You cannot view publications.');
   var byReg = {}; (one ? [one] : students).forEach(function (s) { byReg[String(s.regNumber)] = s; });
   var rows = readTable_('Publications').filter(function (p) { return byReg[String(p.regNumber)]; }).map(function (p) { return pubOut_(p, byReg[String(p.regNumber)]); });
@@ -3953,7 +3959,7 @@ function api_deletePublication_l(token, id) {
 }
 function api_deletePublication() { return L_(api_deletePublication_l, arguments); }
 function api_verifyPublication_l(token, id, verified) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot verify publications.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot verify publications.');
   var p = findById_('Publications', id); if (!p) throw new Error('Publication not found.');
   var stu = studentByReg_(p.regNumber); if (!stu || !canThread_(user, stu)) throw new Error('You cannot verify this publication.');
   var on = verified === true || String(verified) === 'true';
@@ -4010,18 +4016,18 @@ function api_getClearance(token, reg) {
   var c = clearanceFor_(stu, clearanceCtx_()); c.canEdit = user.role !== 'Student'; c.role = user.role; return c;
 }
 function api_listClearance(token) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot view the clearance overview.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot view the clearance overview.');
   var ctx = clearanceCtx_();
-  return readTable_('Students').filter(function (s) { return user.role !== 'Staff' || supOf_(user, s); }).map(function (s) {
+  return readTable_('Students').filter(function (s) { return !assignedSupervisor_(user) || supOf_(user, s); }).map(function (s) {
     var c = clearanceFor_(s, ctx); return { regNumber: c.regNumber, studentName: c.studentName, programme: c.programme, stage: c.stage, done: c.done, total: c.total, complete: c.complete };
   }).sort(function (a, b) { return (b.done / b.total) - (a.done / a.total) || String(a.studentName).localeCompare(String(b.studentName)); });
 }
 function api_setClearanceItem_l(token, reg, key, done, note) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot update the clearance checklist.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot update the clearance checklist.');
   var stu = studentByReg_(reg); if (!stu || !canThread_(user, stu)) throw new Error('You cannot update this student\u2019s checklist.');
   var def = CLEARANCE_ITEMS_.filter(function (i) { return i.key === key; })[0];
   if (!def || def.kind !== 'manual') throw new Error('That item is worked out automatically from the portal records.');
-  if (user.role === 'Staff' && def.who !== 'sup') throw new Error('Only the PG Coordinator or HoD can tick this item.');
+  if (assignedSupervisor_(user) && def.who !== 'sup') throw new Error('Only the PG Coordinator or HoD can tick this item.');
   var on = done === true || String(done) === 'true', row = null, saved = {};
   readTable_('Clearance').forEach(function (r) { if (String(r.regNumber) === String(stu.regNumber)) row = r; });
   if (row) { try { saved = JSON.parse(row.items || '{}') || {}; } catch (e) { saved = {}; } }
@@ -4579,10 +4585,10 @@ function api_deleteProgrammeSession_l(token, id) {
 }
 function api_deleteProgrammeSession() { return L_(api_deleteProgrammeSession_l, arguments); }
 function api_addMeeting_l(token, reg, date, notes, actions) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot log meetings.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot log meetings.');
   var stu = studentByReg_(reg);
   if (!stu) throw new Error('Student not found.');
-  if (user.role === 'Staff' && !supOf_(user, stu)) throw new Error('Not your student.');
+  if (assignedSupervisor_(user) && !supOf_(user, stu)) throw new Error('Not your student.');
   if (!String(notes || '').trim()) throw new Error('Meeting notes are required.');
   var r = appendRow_('Meetings', { regNumber: reg, date: String(date || nowIso_().slice(0, 10)), notes: String(notes).slice(0, 3000), actions: String(actions || '').slice(0, 2000), createdBy: user.fullName, createdAt: nowIso_(), status: 'Logged' });
   logAudit_(user.id, user.regNumber, 'LOG_MEETING', reg, String(notes).slice(0, 80));
@@ -4594,8 +4600,8 @@ function api_addMeeting() { return L_(api_addMeeting_l, arguments); }
 function meetingAccess_(user, m) {
   var stu = studentByReg_(m.regNumber);
   if (!stu) throw new Error('Student not found.');
-  if (user.role === 'Staff' && !supOf_(user, stu)) throw new Error('Not your student.');
-  if (['Staff', 'PG_Coordinator', 'HoD'].indexOf(user.role) === -1) throw new Error('You cannot manage meetings.');
+  if (assignedSupervisor_(user) && !supOf_(user, stu)) throw new Error('Not your student.');
+  if (SUPERVISOR_ROLES_.indexOf(user.role) === -1) throw new Error('You cannot manage meetings.');
   return stu;
 }
 function icsEsc_(t) { return String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
@@ -4608,10 +4614,10 @@ function meetingIcs_(m, stuName) {
     'SUMMARY:' + icsEsc_('Supervision meeting \u2014 ' + stuName), 'LOCATION:' + icsEsc_(m.venue), 'DESCRIPTION:' + icsEsc_(m.notes), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 function api_scheduleMeeting_l(token, reg, date, time, venue, agenda) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot schedule meetings.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot schedule meetings.');
   var stu = studentByReg_(reg);
   if (!stu) throw new Error('Student not found.');
-  if (user.role === 'Staff' && !supOf_(user, stu)) throw new Error('Not your student.');
+  if (assignedSupervisor_(user) && !supOf_(user, stu)) throw new Error('Not your student.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new Error('Choose the meeting date.');
   if (String(date) < nowIso_().slice(0, 10)) throw new Error('The meeting date cannot be in the past.');
   var tm = String(time || '10:00').trim(); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new Error('Enter the time as HH:MM (24-hour).');
@@ -4999,7 +5005,7 @@ function api_uploadLargeChunk(token, uploadId, start, b64) {
 /* ---- student <-> supervisor messages ---- */
 function canThread_(user, stu) {
   if (user.role === 'Student') return String(stu.regNumber) === String(user.regNumber);
-  if (user.role === 'Staff') return supOf_(user, stu);
+  if (assignedSupervisor_(user)) return supOf_(user, stu);
   return user.role === 'PG_Coordinator' || user.role === 'HoD';
 }
 function threadStudent_(user, reg) {
@@ -5216,7 +5222,7 @@ function assignedRegs_(user) {
 /** People the signed-in sender may pick as an individual recipient. */
 function api_listMessageRecipients(token) {
   var user = requireUser_(token);
-  assertRole_(user, ['PG_Coordinator', 'HoD', 'Staff'], 'You cannot send messages.');
+  assertRole_(user, SUPERVISOR_ROLES_, 'You cannot send messages.');
   var admin = hasRole_(user, ['PG_Coordinator', 'HoD']), mine = admin ? null : assignedRegs_(user);
   var list = msgActiveUsers_().filter(function (u) {
     if (String(u.regNumber) === String(user.regNumber)) return false;
@@ -5227,7 +5233,7 @@ function api_listMessageRecipients(token) {
 }
 function api_sendDirectMessage_l(token, scope, target, subject, text) {
   var user = requireUser_(token);
-  assertRole_(user, ['PG_Coordinator', 'HoD', 'Staff'], 'You cannot send messages.');
+  assertRole_(user, SUPERVISOR_ROLES_, 'You cannot send messages.');
   var admin = hasRole_(user, ['PG_Coordinator', 'HoD']);
   scope = String(scope || '').trim();
   if (MSG_SCOPES.indexOf(scope) === -1) throw new Error('Choose who to send the message to.');
@@ -6162,14 +6168,8 @@ function api_getNavCounts(token) {
     c.inspector = subs.filter(function (x) { return open(String(x.status)) && (!x.assignedTo || [String(user.regNumber), String(user.id)].indexOf(String(x.assignedTo)) > -1); }).length;
   } else if (user.role === 'Examiner') {
     c.examiner = readTable_('Examiners').filter(function (x) { return String(x.examLogin) === String(user.regNumber) && String(x.status) === 'Assigned'; }).length;
-  } else if (user.role === 'Staff') {
-    var mine = readTable_('Students').filter(function (x) { return supOf_(user, x); }), rm = {};
-    mine.forEach(function (x) { rm[x.regNumber] = 1; });
-    c.staffdash = mine.filter(isStalled_).length + subs.filter(function (x) {
-      return rm[x.regNumber] && String(x.status) !== 'Draft' && (['Rejected', 'Changes Requested'].indexOf(String(x.status)) > -1 || (open(String(x.status)) && needsEndorsement_(x) && !String(x.endorsedBy || '').trim()));
-    }).length;
   }
-  if (user.role === 'PG_Coordinator' || user.role === 'HoD') {
+  if (canSupervise_(user)) {
     var mine = readTable_('Students').filter(function (x) { return supOf_(user, x); }), rm = {};
     mine.forEach(function (x) { rm[x.regNumber] = 1; });
     c.staffdash = mine.filter(isStalled_).length + subs.filter(function (x) {
@@ -6185,7 +6185,7 @@ function api_getNavCounts(token) {
    the fixed per-call overhead once. Every part still goes through its own api_ function, so each keeps its own role check;
    the secondary parts are best-effort and can never make the main data fail. */
 var BOOT_TPL_ROLES_ = ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'];
-var BOOT_MSG_ROLES_ = ['PG_Coordinator', 'HoD', 'Staff'];
+var BOOT_MSG_ROLES_ = SUPERVISOR_ROLES_;
 function bootPart_(fn, fallback) { try { return fn(); } catch (e) { Logger.log('bootstrap part: ' + e); return fallback; } }
 var BOOT_VIEWS_ = {
   dashboard:   function (t, d) { d.dashboard = api_getStudentDashboard(t); },
@@ -6382,7 +6382,8 @@ function supervisorEmails_(staffIds) {
   });
   return out.filter(function (e, i) { return EMAIL_RE.test(e) && out.indexOf(e) === i; });
 }
-/** Who may touch a student's files in Drive: Main + Co-Supervisor and PG Coordinator(s) edit, Inspectors comment, HoD reads.
+/** Who may touch a student's files in Drive: Main + Co-Supervisor and PG Coordinator(s) edit, other Inspectors comment, HoD reads.
+ *  An Inspector assigned as a supervisor edits their own student's files like any other supervisor.
  *  Restricted files: the progress-presentation PPTX goes ONLY to the student, Coordinator(s), HoD and Inspector(s);
  *  receipt / proof-of-payment files go ONLY to the student, the Coordinator(s) and the HoD. */
 function accessPlanFor_(reg, type) {
@@ -6395,7 +6396,7 @@ function accessPlanFor_(reg, type) {
   readTable_('Users').forEach(function (u) {
     if (!toBool_(u.active) || String(u.status) !== 'Approved' || !may(u.role)) return;
     if (u.role === 'PG_Coordinator') add(u.email, restricted ? 'commenter' : 'writer');   // commenter = view + download, no edit
-    else if (u.role === 'Submission_Inspector') add(u.email, 'commenter');
+    else if (u.role === 'Submission_Inspector') add(u.email, (!restricted && stu && supOf_(u, stu)) ? 'writer' : 'commenter');
     else if (u.role === 'HoD') add(u.email, 'reader');
   });
   return plan;
@@ -6503,15 +6504,25 @@ function viewersForSubmissionType_(type) {
 function canSeeSubmission_(user, sub) {
   if (String(sub.status) === 'Draft') return user.role === 'Student' && String(sub.regNumber) === String(user.regNumber);
   var viewers = viewersForSubmissionType_(sub.type);
+  // An assigned supervisor keeps access to their own student's documents even when their administrative
+  // role (e.g. Submission Inspector) is not in that document type's viewer list. Restricted files stay
+  // with the named reviewers only.
+  if (!isRestrictedType_(sub.type) && assignedSupervisor_(user)) {
+    var own = studentByReg_(sub.regNumber);
+    if (own && supOf_(user, own)) return true;
+  }
   if (user.role !== 'SuperAdmin' && viewers.indexOf(user.role) === -1) return false;
   if (user.role === 'Student') return String(sub.regNumber) === String(user.regNumber);
   if (user.role === 'Examiner') return examinerMaySee_(user, sub);
-  if (user.role === 'Staff') { var stu = studentByReg_(sub.regNumber); return !!stu && supOf_(user, stu); }
+  if (assignedSupervisor_(user)) { var stu = studentByReg_(sub.regNumber); return !!stu && supOf_(user, stu); }
   return true;
 }
 function canEditSubmission_(user, sub) {
   if (isRestrictedType_(sub.type)) return false;   // view / comment / download only
-  return user.role === 'PG_Coordinator' || (user.role === 'Staff' && canSeeSubmission_(user, sub));
+  if (user.role === 'PG_Coordinator') return true;
+  if (!assignedSupervisor_(user)) return false;
+  var stu = studentByReg_(sub.regNumber);
+  return !!stu && supOf_(user, stu);
 }
 
 /** Details + read/edit/download links for every file of a submission, after an access check.
@@ -6568,7 +6579,7 @@ function api_getFileAccess(token, fileId) {
     var st = findWhere_('Students', function (x) { return String(x.passportFileId) === id; });
     if (st) {
       var may = user.role === 'Student' ? String(st.regNumber) === String(user.regNumber)
-        : user.role === 'Staff' ? supOf_(user, st) : ['PG_Coordinator', 'HoD', 'SuperAdmin'].indexOf(user.role) > -1;
+        : assignedSupervisor_(user) ? supOf_(user, st) : ['PG_Coordinator', 'HoD', 'SuperAdmin'].indexOf(user.role) > -1;
       if (!may) throw new Error('You cannot open this file.');
       ok = true;
     }
@@ -7297,7 +7308,7 @@ function supHistoryAdd_(reg, role, fromId, fromName, toId, toName, reason, by) {
 }
 function staffNameOf_(id) { var st = id ? findById_('Staff', id) : null; return st ? String(st.fullName || '') : ''; }
 function api_getSupervisorHistory(token, reg) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot view supervision history.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot view supervision history.');
   var stu = threadStudent_(user, reg);
   var items = readTable_('SupervisorHistory').filter(function (r) { return String(r.regNumber) === String(stu.regNumber); }).map(stripRow_)
     .sort(function (a, b) { return String(a.changedAt).localeCompare(String(b.changedAt)); });
@@ -8139,7 +8150,7 @@ function notifySupervisorsOf_(stu, text) {
 
 /* ---- action-item tracker ---- */
 function api_addAction_l(token, reg, text, owner, dueDate, meetingId) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot add action items.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot add action items.');
   var stu = threadStudent_(user, reg);
   text = cleanText_(text, 3, 500, 'The action item');
   owner = owner === 'Supervisor' ? 'Supervisor' : 'Student';
@@ -8207,7 +8218,7 @@ function api_submitCheckIn() { return L_(api_submitCheckIn_l, arguments); }
 /* ---- structured supervisor review (visible to the student and the coordinator) ---- */
 var REVIEW_RECS = ['Continue', 'Concern', 'At risk'], REVIEW_RATINGS = ['Excellent', 'Good', 'Satisfactory', 'Unsatisfactory'];
 function api_saveReview_l(token, reg, period, rating, recommendation, comments) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot write progress reviews.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot write progress reviews.');
   var stu = threadStudent_(user, reg);
   if (REVIEW_RATINGS.indexOf(rating) === -1) throw new Error('Choose a progress rating.');
   if (REVIEW_RECS.indexOf(recommendation) === -1) throw new Error('Choose a recommendation.');
@@ -8223,7 +8234,7 @@ function api_saveReview() { return L_(api_saveReview_l, arguments); }
 /* ---- confidential concern flag (never shown to the student) ---- */
 var CONCERN_CATEGORIES = ['Not responding / out of contact', 'Welfare or wellbeing', 'Academic progress', 'Funding or resources', 'Supervisor relationship', 'Other'];
 function api_raiseConcern_l(token, reg, category, text) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot raise concerns.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot raise concerns.');
   var stu = threadStudent_(user, reg);
   if (CONCERN_CATEGORIES.indexOf(category) === -1) throw new Error('Choose a category.');
   var t = cleanText_(text, 5, 1500, 'The description');
@@ -8249,6 +8260,7 @@ function subCommentAccess_(user, sub) {
   if (user.role === 'Student') { if (String(sub.regNumber) !== String(user.regNumber)) throw new Error('Submission not found.'); return stuByReg_(sub.regNumber); }
   if (['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'].indexOf(user.role) === -1) throw new Error('You cannot view this feedback.');
   var stu = stuByReg_(sub.regNumber); if (!stu) throw new Error('Student not found.');
+  // Inspectors keep review access to every submission; only plain Staff are limited to their own students here.
   if (user.role === 'Staff' && !supOf_(user, stu)) throw new Error('Not your student.');
   return stu;
 }
@@ -8269,7 +8281,7 @@ function api_addSubComment() { return L_(api_addSubComment_l, arguments); }
 
 /* ---- handover summary for a (new) supervisor ---- */
 function api_getHandover(token, reg) {
-  var user = requireUser_(token); assertRole_(user, ['Staff', 'PG_Coordinator', 'HoD'], 'You cannot view handover summaries.');
+  var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'You cannot view handover summaries.');
   var stu = threadStudent_(user, reg), r = String(stu.regNumber);
   var main = stu.mainSupervisorId && findById_('Staff', stu.mainSupervisorId), co = stu.coSupervisorId && findById_('Staff', stu.coSupervisorId);
   var co2 = co2IdFor_(stu) && findById_('Staff', co2IdFor_(stu));

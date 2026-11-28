@@ -335,7 +335,7 @@ Set-Normal 'This guide shows supervisors how to monitor their students, run supe
 Add-Table @(
   @('Document', 'Details'),
   @('Version', 'November 2026 (reflects the portal after the 16-stage/PhD 10b journey, publications and clearance, reports, notifications and security updates)'),
-  @('Audience', 'Academic staff acting as Main Supervisor or Co-Supervisor (role: Staff)'),
+  @('Audience', 'Academic staff acting as Main Supervisor or Co-Supervisor (role: Staff, PG_Coordinator, HoD or Submission_Inspector)'),
   @('Portal address', 'The web-app link sent to you by the PG Coordinator'),
   @('Help', 'Help & FAQ page inside the portal, or an Inquiry to the PG Coordinator')
 )
@@ -1073,7 +1073,7 @@ Set-Normal 'This guide explains how to find submissions, read files, run the for
 Add-Table @(
   @('Document', 'Details'),
   @('Version', 'November 2026 (reflects the portal after the supervision, journey-tracker, examiner-workload, publications/clearance, reporting and public-security updates)'),
-  @('Audience', 'Submission Inspectors (role: Submission_Inspector)'),
+  @('Audience', 'Submission Inspectors (role: Submission_Inspector), including those also assigned as a Main or Co-supervisor'),
   @('Portal address', 'The web-app link sent to you by the PG Coordinator (Google Apps Script deployment)'),
   @('Help', 'Help & FAQ page inside the portal, or an Inquiry to the PG Coordinator')
 )
@@ -1110,7 +1110,7 @@ Add-Table @(
   @('15', 'Final Compliance ◆', 'Supervisors endorse; Inspector and Coordinator approve the final copy. Gate.', 'Supervisors, Inspector, Coordinator'),
   @('16', 'Signed Copies and Completion', 'Signed copies submitted to the PG Coordinator; journey complete.', 'Student, Coordinator')
 )
-Set-Normal 'Inspectors do not open or tick the pre-defence clearance checklist. Publications and Defence clearance are for students, supervisors, the PG Coordinator and the HoD; the clearance checklist includes an automatic item ' + [char]0x201C + 'Internal and external examiners appointed' + [char]0x201D + ', but that is department-side record-keeping, not an Inspector action.'
+Set-Normal 'Inspectors who are not assigned as supervisors do not open or tick the pre-defence clearance checklist. An Inspector who is also a Main or Co-supervisor can tick only the supervisor sign-off items for their own students. Publications and Defence clearance are for students, supervisors, the PG Coordinator and the HoD; the clearance checklist includes an automatic item ' + [char]0x201C + 'Internal and external examiners appointed' + [char]0x201D + ', but that is department-side record-keeping, not an Inspector-only action.'
 Set-H1 '2. Signing in, passwords and notifications'
 Set-H2 'Sign in for the first time'
 Set-Bullet 'Open the portal link and choose Login.'
@@ -1384,7 +1384,7 @@ Add-Table @(
   @('Iframe policy', 'embedAllowed_() allows ALLOWALL framing for any request with embed=1 (including /login/ and /register/); EMBED_ENABLED=no disables it completely.')
 )
 Set-H2 'Roles'
-Set-Normal 'Seven roles exist: Student, Staff (supervisor), PG_Coordinator, HoD, Submission_Inspector, Examiner and SuperAdmin. Role checks are enforced on the server in every api_* function; SuperAdmin additionally has api_impersonate for full support sign-in and api_previewAsUser for a read-only, write-blocked preview.'
+Set-Normal 'Seven roles exist: Student, Staff (supervisor), PG_Coordinator, HoD, Submission_Inspector, Examiner and SuperAdmin. A staff member may hold PG_Coordinator, HoD or Submission_Inspector and still be assigned as a Main or Co-supervisor; all four roles pass the supervisor checks. Role checks are enforced on the server in every api_* function; SuperAdmin additionally has api_impersonate for full support sign-in and api_previewAsUser for a read-only, write-blocked preview.'
 Set-H2 'Feature overview'
 Add-Table @(
   @('Area', 'Features'),
@@ -1621,14 +1621,14 @@ Add-Table @(
   @('Approve registrations, add/import/remove students', '', '', '✓', '', '', '', ''),
   @('Assign supervisors', '', '', '✓', '✓', '', '', ''),
   @('Change stages (manual, bulk)', '', '', '✓', '', '', '', ''),
-  @('Endorse submissions, approve intents (supervisor step)', '', '✓', '', '', '', '', ''),
+  @('Endorse submissions, approve intents (supervisor step)', '', '✓', '✓*', '✓*', '✓*', '', ''),
   @('Approve intents (coordinator step), record defence outcome', '', '', '✓', '', '', '', ''),
   @('Approve / reject / request changes on submissions', '', '', '✓', '', '✓', '', ''),
   @('Record similarity', '', '', '✓', '', '✓', '', ''),
   @('Assign / revoke examiners', '', '', '✓', '✓', '', '', ''),
   @('Approve examiner (when required)', '', '', '', '✓', '', '', ''),
   @('Submit examiner assessment', '', '', '', '', '', '✓', ''),
-  @('Schedule/log meetings, actions, reviews, concerns', '', '✓', '✓*', '', '', '', ''),
+  @('Schedule/log meetings, actions, reviews, concerns', '', '✓', '✓*', '✓*', '✓*', '', ''),
   @('Resolve concerns, view supervision overview', '', '', '✓', '✓', '', '', ''),
   @('Monthly check-in, agenda points, acknowledge notes', '✓', '', '', '', '', '', ''),
   @('Read statistics and pipeline', '', '', '✓', '✓', '', '', ''),
@@ -1639,16 +1639,16 @@ Add-Table @(
   @('Preview (read-only)', '', '', '', '', '', '', '✓'),
   @('Record/view own publications', '✓', '✓*', '✓', '✓', '', '', ''),
   @('Verify publications', '', '', '✓', '✓', '✓', '', ''),
-  @('View/update pre-defence clearance', '✓ view', '✓ supervisor items', '✓', '✓', '', '', ''),
+  @('View/update pre-defence clearance', '✓ view', '✓ supervisor items', '✓', '✓', '✓* supervisor items', '', ''),
   @('Pre-check a Word file before submitting', '✓', '', '', '', '', '', ''),
   @('View format-check history', '✓ own', '✓ own students', '✓', '✓', '✓', '', ''),
-  @('View supervisor change history', '', '✓ own students', '✓', '✓', '', '', ''),
+  @('View supervisor change history', '', '✓ own students', '✓', '✓', '✓* own students', '', ''),
   @('Send a targeted group message', '', '', '✓', '✓', '', '', ''),
   @('Mark inquiry reply as seen', '✓', '', '', '', '', '', ''),
   @('Download statistics / print reports', '✓ own', '✓ own students', '✓', '✓', '', '', '')
 )
 Add-Table @(
-  @('* The coordinator can perform supervisor actions on any student; a supervisor only on their own. Supervisors see publications and clearance only for students they supervise; Coordinator/HoD see all.')
+  @('* Applies when the role holder is also assigned as a Main or Co-supervisor. The coordinator can perform supervisor actions on any student; other supervisors (including an assigned Inspector) only on their own students. Supervisors see publications and clearance only for students they supervise; Coordinator/HoD see all.')
 )
 Set-H1 '9. Feature reference'
 Set-H2 'Registration and onboarding'

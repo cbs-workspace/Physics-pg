@@ -1805,7 +1805,7 @@
       { key: 'dashboard', label: 'Dashboard', roles: ['Student'] },
       { key: 'calendar', label: 'Programme Calendar', roles: ['Student', 'PG_Coordinator', 'HoD', 'Staff', 'Submission_Inspector', 'SuperAdmin'] },
       { key: 'submissions', label: 'My Submissions', roles: ['Student'] },
-      { key: 'staffdash', label: 'My Students', roles: ['Staff', 'PG_Coordinator', 'HoD'] },
+      { key: 'staffdash', label: 'My Students', roles: ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'] },
       { key: 'inbox', label: 'Inquiries', roles: ['Student', 'PG_Coordinator', 'HoD'] },
       { key: 'coordinator', label: 'Coordinator', roles: ['PG_Coordinator'] },
       { key: 'hod', label: 'Overview & Reports', roles: ['HoD', 'PG_Coordinator'] },
@@ -1820,7 +1820,7 @@
       if (!item) return true;
       if (!state.user) return true;
       if (item.roles.indexOf(state.user.role) === -1) return false;
-      // PG Coordinator / HoD only get "My Students" when they are assigned as a Main or Co-supervisor
+      // Coordinator / HoD / Inspector only get "My Students" when they are assigned as a Main or Co-supervisor
       if (key === 'staffdash' && state.user.role !== 'Staff' && !state.user.supervises) return false;
       return true;
     }
@@ -1860,7 +1860,7 @@
     var BOOT_ROLES = {
       dashboard: ['Student'], submissions: ['Student'], coordinator: ['PG_Coordinator'], hod: ['HoD', 'PG_Coordinator'], examiner: ['Examiner'],
       inbox: ['Student', 'PG_Coordinator', 'HoD'], superadmin: ['SuperAdmin'], audit: ['HoD', 'PG_Coordinator', 'SuperAdmin'],
-      staffdash: ['Staff', 'PG_Coordinator', 'HoD'], inspector: ['Submission_Inspector', 'PG_Coordinator'], calendar: '*'
+      staffdash: ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'], inspector: ['Submission_Inspector', 'PG_Coordinator'], calendar: '*'
     };
     var CAL_FRESH_MS = 120000, bootBroken_ = false;
     function bootEligible_(view) {
@@ -1999,7 +1999,7 @@
       } else if (view === 'audit' && state.user && ['HoD', 'PG_Coordinator', 'SuperAdmin'].indexOf(state.user.role) !== -1) {
         state.busy = true; render();
         authed('api_getAuditLog').then(function (d) { state.audit = d; state.busy = false; render(); }).catch(setError);
-      } else if (view === 'staffdash' && state.user && ['Staff', 'PG_Coordinator', 'HoD'].indexOf(state.user.role) !== -1 && (state.user.role === 'Staff' || state.user.supervises)) {
+      } else if (view === 'staffdash' && state.user && ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'].indexOf(state.user.role) !== -1 && (state.user.role === 'Staff' || state.user.supervises)) {
         state.busy = true; render();
         Promise.all([authed('api_getStaffDashboard'), loadRecipients()]).then(function (r) { state.staff = r[0]; state.busy = false; render(); }).catch(setError);
       } else if (view === 'inspector' && state.user && ['Submission_Inspector', 'PG_Coordinator'].indexOf(state.user.role) !== -1) {
@@ -2224,7 +2224,7 @@
       Staff: ['staffdash', 'calendar', 'help'],
       PG_Coordinator: ['coordinator', 'hod', 'inspector', 'inbox'],
       HoD: ['hod', 'staffdash', 'inbox', 'calendar'],
-      Submission_Inspector: ['inspector', 'calendar', 'help'],
+      Submission_Inspector: ['inspector', 'staffdash', 'calendar', 'help'],
       Examiner: ['examiner'],
       SuperAdmin: ['superadmin', 'audit', 'calendar']
     };
@@ -3128,11 +3128,11 @@
     /* ---- Coordinator Dashboard ---- */
     /* ---- Send message (PG Coordinator / HoD: individual, students, staff, everyone; Staff: individual or all assigned students) ---- */
     function loadRecipients() {
-      if (!state.user || ['PG_Coordinator', 'HoD', 'Staff'].indexOf(state.user.role) === -1) return Promise.resolve([]);
+      if (!state.user || ['PG_Coordinator', 'HoD', 'Staff', 'Submission_Inspector'].indexOf(state.user.role) === -1) return Promise.resolve([]);
       return authed('api_listMessageRecipients').then(function (l) { state.msgRecipients = l; return l; }).catch(function () { state.msgRecipients = []; return []; });
     }
     function msgFormHtml() {
-      var isStaff = state.user && state.user.role === 'Staff', rec = state.msgRecipients || [];
+      var isStaff = state.user && ['Staff', 'Submission_Inspector'].indexOf(state.user.role) !== -1, rec = state.msgRecipients || [];
       var scopes = isStaff
         ? [['individual', 'One of my assigned students'], ['myStudents', 'All my assigned students']]
         : [['individual', 'An individual user'], ['students', 'All students'], ['staff', 'All staff'], ['all', 'Every user']];
@@ -4335,7 +4335,7 @@
     function pubCfg_() {
       var items = pubCtx_.items || [], regs = {}; items.forEach(function (p) { regs[p.regNumber] = 1; });
       var ver = items.filter(function (p) { return p.verifiedBy; }).length, jr = items.filter(function (p) { return p.type === 'Journal article' && ['Accepted', 'Published'].indexOf(p.status) !== -1; }).length;
-      return { title: 'Publications Report', scope: (state.user && state.user.role === 'Staff' ? 'My students' : 'All postgraduate students'), kpis: [['Publications recorded', items.length], ['Verified', ver + ' (' + pct_(ver, items.length) + '%)'], ['Students with at least one', Object.keys(regs).length], ['Accepted / published journal articles', jr]],
+      return { title: 'Publications Report', scope: (state.user && ['Staff', 'Submission_Inspector'].indexOf(state.user.role) !== -1 ? 'My students' : 'All postgraduate students'), kpis: [['Publications recorded', items.length], ['Verified', ver + ' (' + pct_(ver, items.length) + '%)'], ['Students with at least one', Object.keys(regs).length], ['Accepted / published journal articles', jr]],
         sections: [distSection_('By type', distRows_(countBy_(items, function (p) { return p.type; }))), distSection_('By status', distRows_(countBy_(items, function (p) { return p.status; }))), distSection_('By year', distRows_(countBy_(items, function (p) { return p.year; }), function (a, b) { return String(b[0]).localeCompare(String(a[0])); })),
           { title: 'Publications register', head: ['Reg No', 'Student', 'Title', 'Journal / conference', 'Year', 'Type', 'Status', 'Verified'], rows: items.map(function (p) { return [p.regNumber, p.studentName, p.title, p.venue, p.year, p.type, p.status, p.verifiedBy ? 'Yes (' + p.verifiedBy + ')' : 'No']; }) }], landscape: true };
     }
@@ -4416,7 +4416,7 @@
     var TIPS = {
       Student: ['Your Dashboard shows your supervisors, current stage and the next step.', 'Submit documents by uploading a PDF/Word file or pasting a link (or Save as draft first); fix and Resubmit if changes are requested.', 'Use the bell for updates and "Message my supervisors" to chat. Use Inquiries for general questions to the PG Coordinator/HoD.'],
       Staff: ['"My Students" lists the students you supervise (main, co-supervisor or PhD second co-supervisor).', 'Use Log meeting to record supervision sessions; students are notified.', 'Add notes to submissions and reply to student messages.'],
-      Submission_Inspector: ['Review Awaiting items, tick every checklist point, then Approve, Reject or Request changes.', 'Comments are required for Reject / Request changes.', 'Reviewed history keeps your past decisions; the Coordinator and HoD are notified of each one.'],
+      Submission_Inspector: ['Review Awaiting items, tick every checklist point, then Approve, Reject or Request changes.', 'Comments are required for Reject / Request changes.', 'Reviewed history keeps your past decisions; the Coordinator and HoD are notified of each one.', 'If you are also assigned as a Main or Co-supervisor, "My Students" gives you the same supervisor tools as academic Staff.'],
       PG_Coordinator: ['Approve registrations, add or remove students, assign all three supervisor roles (the second co-supervisor is PhD-only) and update stages.', 'Use Submissions Review for approvals and Overview & Reports for charts, reports and student cards.', 'Announcements can be emailed to all students or one programme.', 'Answer student questions in Inquiries; the HoD can reply too.'],
       Examiner: ['"My Assignments" lists only the students assigned to you.', 'Score each criterion (0\u2013100), choose a recommendation and write your comments, then submit. It locks after submission.', 'External examiners open the thesis/dissertation from the assignment; internal examiners open the progress report and assess the live presentation (slides are not shared). You cannot see any other upload.'],
       HoD: ['Overview & Reports shows charts by programme, gender, session and stage.', 'Assign supervisors (including the PhD-only second co-supervisor), post announcements and deadlines, and print reports or student cards.', 'Submissions Review decisions appear in the submissions table and your bell.', 'Answer student questions in Inquiries; the PG Coordinator sees your replies.']
