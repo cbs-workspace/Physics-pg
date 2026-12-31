@@ -1969,7 +1969,11 @@ window.__PG_MOCK_API__ = (function () {
       var mainStatus = String(r.mainStatus || 'Pending');
       var coStatus = intentStatusMock(r, 'coStatus', !!stu.coSupervisorId);
       var co2Status = intentStatusMock(r, 'co2Status', !!mockCo2Id_(stu));
-      var allApproved = mainStatus === 'Approved' && ['Approved', 'Not Required'].indexOf(coStatus) > -1 && ['Approved', 'Not Required'].indexOf(co2Status) > -1;
+      if (mainStatus === 'Approved') {
+        if (coStatus === 'Pending') { coStatus = 'Not Required'; r.coStatus = 'Not Required'; }
+        if (co2Status === 'Pending') { co2Status = 'Not Required'; r.co2Status = 'Not Required'; }
+      }
+      var allApproved = mainStatus === 'Approved';
       r.status = decision === 'Declined' ? 'Returned' : (allApproved ? 'Pending Coordinator' : 'Pending Supervisors');
       r.history = presentationPush(r, { at: nowStr, by: user.fullName, role: role, action: decision, note: note });
       r.updatedAt = nowStr;

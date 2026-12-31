@@ -4103,7 +4103,7 @@ function api_exportData(token) {
 /** Student types / edits the title. Open from stage 6 (Proposal Defence) onward; locked once the PG Coordinator confirms it
  *  and until stage 11 (External Defence). Every save puts the title back to "Pending" for the Coordinator to confirm. */
 function api_saveThesisTitle_l(token, title) {
-  throw new Error('Submit your title from the \u201CTitle Approval\u201D request: all assigned supervisors must approve it.');
+  throw new Error('Submit your title from the \u201CTitle Approval\u201D request: Main Supervisor approval is required.');
   var user = requireUser_(token);
   assertRole_(user, ['Student'], 'Only students can enter a thesis/dissertation title.');
   var stu = studentByReg_(user.regNumber);
@@ -4185,7 +4185,7 @@ function api_setThesisTitleByCoordinator_l(token, regNumber, title, confirmNow) 
   var applied = '';
   try { applied = presentationIntentApplyStage_(stu, 'Title Approval'); } catch (e) { Logger.log('title stage: ' + e); }
   if (applied) updateRow_('PresentationIntents', rec.id, { stageApplied: applied });
-  logAudit_(user.id, user.regNumber, oldT ? 'COORD_EDIT_THESIS_TITLE' : 'COORD_ENTER_THESIS_TITLE', stu.regNumber, ((oldT ? oldT + ' -> ' : '') + t + ' [recorded as student-submitted, approved by assigned supervisors]').slice(0, 300));
+  logAudit_(user.id, user.regNumber, oldT ? 'COORD_EDIT_THESIS_TITLE' : 'COORD_ENTER_THESIS_TITLE', stu.regNumber, ((oldT ? oldT + ' -> ' : '') + t + ' [recorded by PG Coordinator; Main Supervisor listed as approver]').slice(0, 300));
   notifyStudent_(stu.regNumber, 'Thesis title recorded', 'Your thesis/dissertation title is now recorded:\n' + t + '\nIt is confirmed and locked until the thesis stage.' + (applied ? '\nYour stage is now: ' + applied + '.' : ''));
   return { ok: true, title: t, status: 'Confirmed', stage: applied };
 }
@@ -5502,9 +5502,18 @@ function intentCo2Status_(r, stu) {
   return intentRoleStatus_(r.co2Status, !!(id && findById_('Staff', id)));
 }
 function intentAllApproved_(r, stu) {
-  return String(r.mainStatus || 'Pending') === 'Approved' &&
-    ['Approved', 'Not Required'].indexOf(intentCoStatus_(r, stu)) > -1 &&
-    ['Approved', 'Not Required'].indexOf(intentCo2Status_(r, stu)) > -1;
+  return String(r.mainStatus || 'Pending') === 'Approved';
+}
+/** When the Main Supervisor has approved, pending co-supervisor slots close as
+ *  'Not Required' so they no longer gate stage progression or nag staff. */
+function intentCloseUnneededSlots_(r, stu, effective, patch) {
+  if (String(effective.mainStatus || '') !== 'Approved') return;
+  ['co', 'co2'].forEach(function (k) {
+    if (String(effective[k + 'Status'] || '') === 'Pending') {
+      effective[k + 'Status'] = 'Not Required';
+      patch[k + 'Status'] = patch[k + 'Status'] || 'Not Required';
+    }
+  });
 }
 /** Re-syncs open presentation intents of a student after supervisors are (re)assigned. */
 function intentsResyncSupervisors_(stu, actor) {
@@ -5516,6 +5525,7 @@ function intentsResyncSupervisors_(stu, actor) {
       if (coS !== String(r.coStatus || '')) patch.coStatus = coS;
       if (co2S !== String(r.co2Status || '')) patch.co2Status = co2S;
       var effective = { mainStatus: r.mainStatus, coStatus: patch.coStatus || r.coStatus, co2Status: patch.co2Status || r.co2Status };
+      intentCloseUnneededSlots_(r, stu, effective, patch);
       if (String(r.status) === 'Pending Supervisors' && intentAllApproved_(effective, stu)) {
         var im = presentationIntentMeta_(r.kind);
         patch.status = (im && im.coordinator === false) ? 'Approved' : 'Pending Coordinator';
@@ -5563,8 +5573,6 @@ function presentationIntentView_(r, viewer) {
   v.onBehalfSlots = [];   // supervisor slots the PG Coordinator may approve on a supervisor's behalf
   if (viewer && viewer.role === 'PG_Coordinator' && v.status === 'Pending Supervisors' && stu) {
     if (v.mainStatus === 'Pending') v.onBehalfSlots.push({ key: 'main', label: 'Main', name: v.mainSupervisorName });
-    if (v.coStatus === 'Pending') v.onBehalfSlots.push({ key: 'co', label: supRoleLabel_(stu, 1), name: v.coSupervisorName });
-    if (v.co2Status === 'Pending') v.onBehalfSlots.push({ key: 'co2', label: supRoleLabel_(stu, 2), name: v.secondCoSupervisorName });
   }
   return v;
 }
@@ -5592,19 +5600,15 @@ function presentationIntentsForCoordinator_(user) {
 }
 function presentationIntentNotifySupervisors_(stu, r, subject, text) {
   if (!stu) return;
-  var seen = {};
-  supervisorIdsFor_(stu).forEach(function (sid) {
-    sid = String(sid || '');
-    if (!sid || seen[sid]) return;
-    seen[sid] = 1;
-    var st = findById_('Staff', sid);
-    if (!st) return;
-    var u = staffUserFor_(sid);
-    if (u) addNote_(u.regNumber, subject + ': ' + text.slice(0, 200));
-    if (EMAIL_RE.test(String(st.email || ''))) {
-      try { sendPortalMail_({ to: st.email, subject: subject, body: text }); } catch (e) {}
-    }
-  });
+  var sid = String(stu.mainSupervisorId || '');
+  if (!sid) return;
+  var st = findById_('Staff', sid);
+  if (!st) return;
+  var u = staffUserFor_(sid);
+  if (u) addNote_(u.regNumber, subject + ': ' + text.slice(0, 200));
+  if (EMAIL_RE.test(String(st.email || ''))) {
+    try { sendPortalMail_({ to: st.email, subject: subject, body: text }); } catch (e) {}
+  }
 }
 function presentationIntentNotifyCoordinators_(subject, text) {
   noteRoleUsers_(['PG_Coordinator'], subject, text);
@@ -5718,6 +5722,7 @@ function api_decidePresentationIntent_l(token, id, decision, note, onBehalfOf) {
   patch[field + 'Note'] = note;
   var effective = { mainStatus: r.mainStatus, coStatus: intentCoStatus_(r, stu), co2Status: intentCo2Status_(r, stu) };
   effective[field + 'Status'] = decision;
+  intentCloseUnneededSlots_(r, stu, effective, patch);
   var overall = 'Pending Supervisors', imeta = presentationIntentMeta_(r.kind);
   if (decision === 'Declined') overall = 'Returned';
   else if (intentAllApproved_(effective, stu)) overall = (imeta && imeta.coordinator === false) ? 'Approved' : 'Pending Coordinator';
@@ -5733,12 +5738,12 @@ function api_decidePresentationIntent_l(token, id, decision, note, onBehalfOf) {
   if (onBehalf) {
     // Audit log and request history only: no notifications are sent for an on-behalf approval.
   } else if (decision === 'Declined') {
-    notifyStudent_(r.regNumber, 'Presentation intent returned', user.fullName + ' returned your ' + r.kind + ' request for revision.\nReason: ' + note + '\n\nUpdate and resubmit it from your dashboard. All assigned supervisor approvals will restart.');
+    notifyStudent_(r.regNumber, 'Presentation intent returned', user.fullName + ' returned your ' + r.kind + ' request for revision.\nReason: ' + note + '\n\nUpdate and resubmit it from your dashboard. Supervisor approvals will restart.');
     presentationIntentNotifySupervisors_(stu, r, 'Presentation intent returned for revision', fullNameOf_(stu) + ' (' + stu.regNumber + ') must revise and resubmit the ' + r.kind + ' request. Reason: ' + note);
   } else {
     notifyStudent_(r.regNumber, 'Presentation intent approved by ' + role, 'Your ' + r.kind + ' request was approved by ' + user.fullName + '.');
     if (overall === 'Pending Coordinator') {
-      var text = fullNameOf_(stu) + ' (' + stu.regNumber + ') has all assigned supervisor approvals for a ' + r.kind + ' in ' + r.preferredMonth + '.' + (r.note ? '\nStudent note: ' + r.note : '') + '\n\nApprove and advance the stage, or return it for revision.';
+      var text = fullNameOf_(stu) + ' (' + stu.regNumber + ') has Main Supervisor approval for a ' + r.kind + ' in ' + r.preferredMonth + '.' + (r.note ? '\nStudent note: ' + r.note : '') + '\n\nApprove and advance the stage, or return it for revision.';
       presentationIntentNotifyCoordinators_('Presentation intent awaiting PG Coordinator decision', text);
     }
   }
@@ -7747,13 +7752,14 @@ function intentAutoComplete_(r, stu, user, now) {
   var patch = { coordinatorStatus: 'Not Required' }; if (applied) patch.stageApplied = applied;
   updateRow_('PresentationIntents', r.id, patch);
   if (r.kind === 'Title Approval') {
-    var names = supervisorIdsFor_(stu).map(function (id) { var st = findById_('Staff', id); return st ? st.fullName : ''; }).filter(Boolean).join(' & ');
-    updateRow_('Students', stu.id, { thesisTitle: r.title, titleStatus: 'Confirmed', titleConfirmedBy: names ? 'Supervisors: ' + names : 'Supervisors', titleConfirmedAt: now, titleUpdatedAt: now });
-    notifyStudent_(r.regNumber, 'Thesis title approved', 'Your title was approved by your supervisor(s):\n' + r.title + '\nIt is now locked until the thesis stage.' + (applied ? '\nYour stage is now: ' + applied + '.' : ''));
-    var t = fullNameOf_(stu) + ' (' + stu.regNumber + ') title approved by all assigned supervisors: ' + r.title;
+    var main = stu.mainSupervisorId ? findById_('Staff', stu.mainSupervisorId) : null;
+    var mainName = main ? main.fullName : 'Main Supervisor';
+    updateRow_('Students', stu.id, { thesisTitle: r.title, titleStatus: 'Confirmed', titleConfirmedBy: 'Main Supervisor: ' + mainName, titleConfirmedAt: now, titleUpdatedAt: now });
+    notifyStudent_(r.regNumber, 'Thesis title approved', 'Your title was approved by your Main Supervisor (' + mainName + '):\n' + r.title + '\nIt is now locked until the thesis stage.' + (applied ? '\nYour stage is now: ' + applied + '.' : ''));
+    var t = fullNameOf_(stu) + ' (' + stu.regNumber + ') title approved by Main Supervisor (' + mainName + '): ' + r.title;
     notifyCoordinators_('Thesis title approved \u2014 ' + stu.regNumber, t, t); notifyHoDs_('Thesis title approved \u2014 ' + stu.regNumber, t);
   } else {
-    notifyStudent_(r.regNumber, 'Request approved', 'Your ' + r.kind + ' request was approved by your supervisor(s).' + (applied ? '\nYour stage is now: ' + applied + '.' : ''));
+    notifyStudent_(r.regNumber, 'Request approved', 'Your ' + r.kind + ' request was approved by your Main Supervisor.' + (applied ? '\nYour stage is now: ' + applied + '.' : ''));
   }
   logAudit_(user.id, user.regNumber, 'INTENT_COMPLETE', r.id, r.kind + (applied ? ' -> ' + applied : ''));
 }

@@ -712,7 +712,7 @@
           <div class="card phase-card">
             <div class="phase-no">Phase 2</div>
             <h4>Proposal Stage</h4>
-            <p>Title approved by all assigned supervisors, proposal submitted, defence readiness (signed form or in-system approval), then the proposal defence at the monthly seminar.</p>
+            <p>Title approved by your Main Supervisor, proposal submitted, defence readiness (signed form or in-system approval), then the proposal defence at the monthly seminar.</p>
             <div class="steps">Steps 4&ndash;7</div>
             <div class="gate-badge">Gate at Step 7 &middot; fail &rarr; back to Step 5</div>
           </div>
@@ -2433,12 +2433,12 @@
         '<p id="intent-warning" class="small muted" data-stage="' + esc(s.currentStage) + '" style="margin:0 0 10px">' + intentWarningHtml(kind, s.currentStage) + '</p>' +
         '<button class="btn btn-primary btn-sm" type="submit"' + (state.busy ? ' disabled' : '') + '>' + (intent ? (intent.status === 'Returned' ? 'Resubmit for approval' : 'Update intent') : 'Submit intent') + '</button>' +
         (intent ? ' <button class="btn btn-outline btn-sm" type="button" data-action="intent-withdraw" data-id="' + esc(intent.id) + '">Withdraw instead</button>' : '') +
-        '<p class="small muted" style="margin:8px 0 0">' + (s.secondCoSupervisor ? 'Your Main Supervisor, Co-supervisor I and Co-supervisor II must all approve.' : s.coSupervisor ? (isPhdSt_(s) ? 'Your Main Supervisor and Co-supervisor I must both approve.' : 'Your Main Supervisor and Co-supervisor must both approve.') : 'Your Main Supervisor must approve.') + ' The PG Coordinator then approves and advances your stage.</p>' +
+        '<p class="small muted" style="margin:8px 0 0">Your Main Supervisor must approve. The PG Coordinator then approves and advances your stage.</p>' +
         '</form>';
     }
     function intentSummaryHtml(x) {
       var meta = intentMeta(x.kind);
-      var out = '<div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px"><div><strong>' + esc(meta.label || x.kind) + '</strong> <span class="small muted">&middot; ' + (x.kind === TITLE_KIND ? 'all assigned supervisors approve' : 'preferred ' + esc(x.preferredMonth)) + '</span></div><div>' + statusBadge(x.status) + '</div></div>';
+      var out = '<div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px"><div><strong>' + esc(meta.label || x.kind) + '</strong> <span class="small muted">&middot; ' + (x.kind === TITLE_KIND ? 'Main Supervisor approves' : 'preferred ' + esc(x.preferredMonth)) + '</span></div><div>' + statusBadge(x.status) + '</div></div>';
       if (x.title) out += '<p class="small" style="margin:0 0 8px"><strong>Proposed title:</strong> ' + esc(x.title) + '</p>';
       if (x.note) out += '<p class="small" style="margin:0 0 8px"><strong>Your note:</strong> ' + esc(x.note) + '</p>';
       out += intentApprovalLine(x.mainSupervisorName || 'Main Supervisor', x.mainStatus, x.mainBy, x.mainAt, x.mainNote);
@@ -2463,7 +2463,7 @@
       var list = state.dashboard.presentationIntents || [];
       var active = list.filter(function (x) { return x.kind !== TITLE_KIND && ['Pending Supervisors', 'Pending Coordinator', 'Returned'].indexOf(x.status) > -1; })[0];
       var out = '<div class="card"><h4 style="margin:0 0 8px">Approval Requests</h4>' +
-        '<p class="small muted" style="margin:0 0 12px">Ask for approval to move on: readiness for your proposal defence (Route B), your progress report presentation, or your final examination. Both supervisors approve, then the PG Coordinator approves.</p>';
+        '<p class="small muted" style="margin:0 0 12px">Ask for approval to move on: readiness for your proposal defence (Route B), your progress report presentation, or your final examination. Main Supervisor approves, then the PG Coordinator approves.</p>';
       if (active) {
         out += '<div style="border:1px solid var(--border-soft);border-radius:10px;padding:12px;margin-bottom:12px">' + intentSummaryHtml(active) + '</div>';
         if (active.status === 'Returned' || active.status === 'Pending Supervisors') out += intentFormHtml(active, s);
@@ -2586,9 +2586,9 @@
       if (!stageAtLeast_(s, '6 - Defence Readiness') || JOURNEY_STAGES.indexOf(s.currentStage) > JOURNEY_STAGES.indexOf('7 - Proposal Defence')) return '';
       return '<div class="card"><h4 style="margin:0 0 8px">Proposal Defence Readiness</h4><p class="small muted" style="margin:0 0 12px">Show that you are ready to defend. Use <strong>either</strong> route; the PG Coordinator then clears you for the defence. Uploads and the official template are in <strong>Documents by Journey Stage</strong> and <strong>Downloads</strong> below.</p>' +
         '<div class="grid cols-2" style="gap:12px"><div style="border:1px solid var(--border-soft);border-radius:10px;padding:12px"><strong>Route A &mdash; signed paper form</strong>' +
-        '<ol class="small" style="margin:8px 0;padding-left:18px"><li>Download the Proposal Defence Form from Downloads.</li><li>Get all assigned supervisors to sign it.</li><li>Upload the signed copy (PDF) in the Supervisor Allocation and Title Approval section.</li></ol></div>' +
+        '<ol class="small" style="margin:8px 0;padding-left:18px"><li>Download the Proposal Defence Form from Downloads.</li><li>Get your Main Supervisor to sign it.</li><li>Upload the signed copy (PDF) in the Supervisor Allocation and Title Approval section.</li></ol></div>' +
         '<div style="border:1px solid var(--border-soft);border-radius:10px;padding:12px"><strong>Route B &mdash; approval in the system</strong>' +
-        '<p class="small" style="margin:8px 0">Choose <em>Ready for proposal defence</em> in <em>Approval Requests</em> below. Your supervisors approve online (their approval counts as their signature), then the PG Coordinator confirms.</p></div></div></div>';
+        '<p class="small" style="margin:8px 0">Choose <em>Ready for proposal defence</em> in <em>Approval Requests</em> below. Your Main Supervisor approves online (approval counts as signature), then the PG Coordinator confirms.</p></div></div></div>';
     }
     function finalPackageCard(s) {
       if (!stageAtLeast_(s, '14 - Examiners Comments')) return '';
@@ -4441,7 +4441,7 @@
       formShell_({ docTitle: 'Supervision history \u2014 ' + r.regNumber, formTitle: 'Supervision Change History', body: body });
     }
 
-    var STAGE_HINTS = ['Complete registration and orientation', 'Attend all required lectures', 'Await supervisor allocation', 'Submit your thesis title for approval by all assigned supervisors', 'Submit your Research Proposal', 'Get your defence readiness approved', 'Defend your proposal at the seminar', 'Request approval to present your progress report', 'Await your Internal Examiner', 'Upload your progress presentation (PPTX)', 'Record your PhD second internal examination with the PG Coordinator', 'Request approval for your final examination', 'Upload your thesis / dissertation for external examination', 'Await your External Examiner', 'Respond to the examiners\u2019 comments and upload your final correction', 'Final compliance check', 'Submit signed copies \u2014 journey complete'];
+    var STAGE_HINTS = ['Complete registration and orientation', 'Attend all required lectures', 'Await supervisor allocation', 'Submit your thesis title for approval by your Main Supervisor', 'Submit your Research Proposal', 'Get your defence readiness approved', 'Defend your proposal at the seminar', 'Request approval to present your progress report', 'Await your Internal Examiner', 'Upload your progress presentation (PPTX)', 'Record your PhD second internal examination with the PG Coordinator', 'Request approval for your final examination', 'Upload your thesis / dissertation for external examination', 'Await your External Examiner', 'Respond to the examiners\u2019 comments and upload your final correction', 'Final compliance check', 'Submit signed copies \u2014 journey complete'];
     var TIPS = {
       Student: ['Your Dashboard shows your supervisors, current stage and the next step.', 'Submit documents by uploading a PDF/Word file or pasting a link (or Save as draft first); fix and Resubmit if changes are requested.', 'Use the bell for updates and "Message my supervisors" to chat. Use Inquiries for general questions to the PG Coordinator/HoD.'],
       Staff: ['"My Students" lists the students you supervise (Main Supervisor, Co-supervisor, or Co-supervisor I / II for PhD students).', 'Use Log meeting to record supervision sessions; students are notified.', 'Add notes to submissions and reply to student messages.'],
@@ -4650,11 +4650,11 @@
       [{ t: 'Complete your registration and orientation' }],
       [{ t: 'Attend all required lectures' }],
       [{ t: 'Wait for the PG Coordinator to assign your supervisors', auto: 'supervisors' }],
-      [{ t: 'Submit your thesis title; all assigned supervisors must approve it', auto: 'title' }],
+      [{ t: 'Submit your thesis title for Main Supervisor approval', auto: 'title' }],
       [{ t: 'Submit your Research Proposal', type: 'Research Proposal' }],
-      [{ t: 'Route A: upload the Proposal Defence Form signed by all assigned supervisors', type: 'Signed Proposal Defence Form' }, { t: 'Route B: request readiness approval in the system (all assigned supervisors, then the PG Coordinator)', auto: 'readiness' }, { t: 'Upload your proposal defence presentation (PPTX)', type: 'Proposal Defence Presentation (PPTX)' }],
+      [{ t: 'Route A: upload the Proposal Defence Form signed by your Main Supervisor', type: 'Signed Proposal Defence Form' }, { t: 'Route B: request readiness approval in the system (Main Supervisor approval, then PG Coordinator)', auto: 'readiness' }, { t: 'Upload your proposal defence presentation (PPTX)', type: 'Proposal Defence Presentation (PPTX)' }],
       [{ t: 'Defend your proposal at the seminar; the PG Coordinator records the outcome' }],
-      [{ t: 'Request approval to present your progress report (all assigned supervisors and the PG Coordinator)', auto: 'progressIntent' }, { t: 'Upload your Progress Report (Word); your Internal Examiner can open it once assigned', type: 'Progress Report' }],
+      [{ t: 'Request approval to present your progress report (Main Supervisor approval, then PG Coordinator)', auto: 'progressIntent' }, { t: 'Upload your Progress Report (Word); your Internal Examiner can open it once assigned', type: 'Progress Report' }],
       [{ t: 'The PG Coordinator or HoD assigns your Internal Examiner', auto: 'internalExaminer' }],
       [{ t: 'Download the template and upload your presentation (PPTX); the PG Coordinator and Inspector approve it', type: 'Progress Presentation (PPTX)' },
        { t: 'Upload your comment-by-comment response to the Internal Examiner (Word)', type: 'Comment-by-Comment Response (Internal Examiner)' },
@@ -4664,7 +4664,7 @@
        { t: 'Upload the second progress presentation (PPTX)', type: 'Progress Presentation (PPTX) (Second Internal)', phd: true },
        { t: 'Upload your response to the second internal comments (Word)', type: 'Comment-by-Comment Response (Internal Examiner) (Second Internal)', phd: true },
        { t: 'Upload the corrected clean copy after the second internal comments (Word)', type: 'Corrected Clean Copy (Internal Examiner) (Second Internal)', phd: true }],
-      [{ t: 'Request approval for your final examination (all assigned supervisors and the PG Coordinator)', auto: 'finalIntent' }, { t: 'Upload your receipt of fees', type: 'Receipt of Fees' }, { t: 'Upload your evidence of payment for the examination', type: 'Evidence of Payment for Examination' }, { t: 'Upload your plagiarism certificate', type: 'Plagiarism Certificate' }],
+      [{ t: 'Request approval for your final examination (Main Supervisor approval, then PG Coordinator)', auto: 'finalIntent' }, { t: 'Upload your receipt of fees', type: 'Receipt of Fees' }, { t: 'Upload your evidence of payment for the examination', type: 'Evidence of Payment for Examination' }, { t: 'Upload your plagiarism certificate', type: 'Plagiarism Certificate' }],
       [{ t: 'Upload your Thesis / Dissertation (format check, then Inspector and PG Coordinator approval)', type: 'Final Thesis/Dissertation' }],
       [{ t: 'The PG Coordinator or HoD assigns your External Examiner', auto: 'externalExaminer' }],
       [{ t: 'Read the External Examiner\u2019s assessment in Examiner Feedback', auto: 'externalFeedback' }, { t: 'Upload your comment-by-comment response (Word)', type: 'Comment-by-Comment Response (External Examiner)' }, { t: 'Upload your corrected clean copy (Word)', type: 'Final Correction' }],
@@ -4680,7 +4680,7 @@
           var sub = subs.filter(function (x) { return x.type === it.type && x.status !== 'Draft'; })[0];
           if (!sub) note = 'not submitted yet'; else if (sub.status === 'Approved') { mark = '\u2713'; note = 'submitted'; } else { mark = '\u23F3'; note = docStatusLabel_(sub.status).toLowerCase(); }
         } else if (it.auto === 'supervisors') { if (s.mainSupervisor) { mark = '\u2713'; note = 'assigned'; } }
-        else if (it.auto === 'title') { if (s.titleLocked) { mark = '\u2713'; note = 'title approved'; } else if ((state.dashboard.presentationIntents || []).some(function (x) { return x.kind === TITLE_KIND && x.status === 'Pending Supervisors'; })) { mark = '\u23F3'; note = 'awaiting your supervisors'; } else note = 'title not submitted yet'; }
+        else if (it.auto === 'title') { if (s.titleLocked) { mark = '\u2713'; note = 'title approved'; } else if ((state.dashboard.presentationIntents || []).some(function (x) { return x.kind === TITLE_KIND && x.status === 'Pending Supervisors'; })) { mark = '\u23F3'; note = 'awaiting Main Supervisor approval'; } else note = 'title not submitted yet'; }
         else if (['readiness', 'progressIntent', 'finalIntent'].indexOf(it.auto) > -1) {
           var ik = { readiness: ['Proposal Defence Readiness', 'Proposal Presentation'], progressIntent: ['Progress Report Presentation'], finalIntent: ['Final Examination'] }[it.auto];
           var ix = (state.dashboard.presentationIntents || []).filter(function (x) { return ik.indexOf(x.kind) > -1 && x.status !== 'Withdrawn'; })[0];
@@ -6001,7 +6001,7 @@ function linkify(t) {
         if (!enforceForm(form)) return;
         var it = collect(form);
         it.id = form.getAttribute('data-id') || '';
-        act(authed('api_savePresentationIntent', it), it.id ? 'Presentation intent resubmitted. Both supervisors must approve again.' : 'Presentation intent submitted to your supervisors.', function () { loadView('dashboard'); });
+        act(authed('api_savePresentationIntent', it), it.id ? 'Presentation intent resubmitted. Main Supervisor must approve again.' : 'Presentation intent submitted to your Main Supervisor.', function () { loadView('dashboard'); });
       }
       else if (form.id === 'sub-form') {
         var d = collect(form);
@@ -6014,7 +6014,7 @@ function linkify(t) {
       else if (form.id === 'title-intent-form') {
         if (!enforceForm(form)) return;
         var tix = collect(form);
-        act(authed('api_savePresentationIntent', { kind: TITLE_KIND, title: tix.title, id: form.getAttribute('data-id') || '' }), 'Title sent to your supervisors. Both must approve it.', function () { loadView('dashboard'); });
+        act(authed('api_savePresentationIntent', { kind: TITLE_KIND, title: tix.title, id: form.getAttribute('data-id') || '' }), 'Title sent to your Main Supervisor for approval.', function () { loadView('dashboard'); });
       }
       else if (form.id === 'examiner-assign-form') {
         if (!enforceForm(form)) return;
