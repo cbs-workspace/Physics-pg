@@ -2896,21 +2896,21 @@
         sel('stage', 'All stages', uniq('currentStage')) + sel('prog', 'All programmes', uniq('programme')) + sel('health', 'Any status', ['red', 'amber', 'green', 'done'], { red: 'At risk', amber: 'Needs a check-in', green: 'On track', done: 'Completed' }) +
         '<select data-sf="sort" aria-label="Sort"><option value="name"' + (f.sort === 'name' ? ' selected' : '') + '>Sort: name</option><option value="stalled"' + (f.sort === 'stalled' ? ' selected' : '') + '>Sort: days at stage</option><option value="contact"' + (f.sort === 'contact' ? ' selected' : '') + '>Sort: longest since contact</option><option value="health"' + (f.sort === 'health' ? ' selected' : '') + '>Sort: needs attention first</option></select></div>';
       var rank = { red: 0, amber: 1, green: 2, done: 3 }, q = f.q.toLowerCase();
-      var rows = st.students.filter(function (s) { return (!f.stage || s.currentStage === f.stage) && (!f.prog || s.programme === f.prog) && (!f.health || s.health === f.health) && (!q || (s.fullName + ' ' + s.regNumber).toLowerCase().indexOf(q) > -1); });
-      rows.sort(function (a, b) { return f.sort === 'stalled' ? b.daysAtStage - a.daysAtStage : f.sort === 'contact' ? b.noContactDays - a.noContactDays : f.sort === 'health' ? rank[a.health] - rank[b.health] : a.fullName.localeCompare(b.fullName); });
+      var rows = st.students.filter(function (s) { return (!f.stage || s.currentStage === f.stage) && (!f.prog || s.programme === f.prog) && (!f.health || s.health === f.health) && (!q || ((s.fullName || '') + ' ' + s.regNumber).toLowerCase().indexOf(q) > -1); });
+      rows.sort(function (a, b) { return f.sort === 'stalled' ? b.daysAtStage - a.daysAtStage : f.sort === 'contact' ? b.noContactDays - a.noContactDays : f.sort === 'health' ? rank[a.health] - rank[b.health] : String(a.fullName || a.regNumber).localeCompare(String(b.fullName || b.regNumber)); });
       if (!rows.length) return o + '<p class="muted">No students match these filters.</p></div>';
       o += '<div class="table-wrap"><table><thead><tr><th>Photo</th><th>Student</th><th>Stage</th><th>Status</th><th>Last meeting</th><th>My role / other supervisor</th><th>Contact</th><th></th></tr></thead><tbody>';
       rows.forEach(function (s) {
         var bt = function (a, label) { return '<button class="btn btn-outline btn-sm" data-action="' + a + '" data-id="' + esc(s.regNumber) + '">' + label + '</button> '; };
         var others = (s.otherSupervisors && s.otherSupervisors.length) ? s.otherSupervisors : (s.other ? [s.other] : []);
         var otherNames = others.map(function (o) { return typeof o === 'string' ? o : (o && o.name) || ''; }).filter(Boolean).join(', ') || '\u2014';
-        o += '<tr><td>' + (s.passportFileId ? '<img src="' + thumb(s.passportFileId) + '" style="width:36px;height:36px;border-radius:6px;object-fit:cover">' : '<div class="photo-placeholder" style="width:36px;height:36px;font-size:14px">?</div>') + '</td>' +
-          '<td>' + esc(s.fullName) + '<br><span class="small muted">' + esc(s.regNumber) + ' &middot; ' + esc(s.programme) + '</span></td>' +
+        o += '<tr><td><div class="photo-placeholder" style="width:36px;height:36px;font-size:14px">?</div></td>' +
+          '<td><strong>' + esc(s.fullName || s.regNumber) + '</strong><br><span class="small muted">' + (s.fullName ? esc(s.regNumber) + ' &middot; ' : '') + esc(s.programme) + '</span></td>' +
           '<td class="small">' + esc(s.currentStage) + '<br><span class="muted">' + s.daysAtStage + ' day(s) here</span>' + (s.stalled ? ' <span class="badge warn">stalled</span>' : '') + '</td>' +
           '<td>' + healthDot_(s.health) + (s.checkIn ? '<br><span class="small muted">Check-in: ' + esc(s.checkIn.status) + '</span>' : '') + (s.review ? '<br><span class="small muted">Review: ' + esc(s.review.recommendation) + '</span>' : '') + (s.openActions ? '<br><span class="small muted">' + s.openActions + ' open action(s)' + (s.overdueActions ? ' (' + s.overdueActions + ' overdue)' : '') + '</span>' : '') + '</td>' +
           '<td class="small">' + (s.lastContact ? esc(s.lastContact) + '<br><span class="muted">' + s.noContactDays + ' day(s) ago</span>' : '<span class="muted">none logged</span>') + '</td>' +
           '<td class="small"><span class="badge ' + (s.myRole === 'Main Supervisor' ? 'ok' : 'info') + '">' + esc(s.myRole) + '</span><br>' + esc(otherNames) + '</td>' +
-          '<td class="small"><a href="mailto:' + esc(s.email) + '">' + esc(s.email) + '</a><br>' + esc(s.phoneNumber) + '</td>' +
+          '<td class="small">' + (s.email ? '<a href="mailto:' + esc(s.email) + '">' + esc(s.email) + '</a><br>' + esc(s.phoneNumber || '') : '<span class="muted">In-portal messaging</span>') + '</td>' +
           '<td style="min-width:200px">' + bt('sched-meeting', 'Schedule') + bt('log-meeting', 'Log meeting') + bt('thread', 'Messages') + bt('act-new', 'Add action') + bt('review-new', 'Review') + bt('handover', 'Handover') + bt('timeline', 'Timeline') + bt('concern-new', 'Raise concern') + '</td></tr>';
       });
       return o + '</tbody></table></div></div>';
@@ -3043,23 +3043,17 @@
       var pct = ((stageIdx + 1) / JOURNEY_STAGES.length * 100).toFixed(0);
       var out = '<h2 style="margin:0 0 20px">Student Dashboard</h2>';
 
-      // Profile + photo
-      out += '<div class="card"><div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">' +
-        '<div style="text-align:center">' +
-          (s.passportFileId ? '<img src="' + thumb(s.passportFileId) + '" class="profile-photo-lg" alt="">' : '<div class="photo-placeholder" style="width:100px;height:100px;font-size:36px">?</div>') +
-          '<form id="photo-form" style="margin-top:12px"><input type="file" name="newPhoto" accept="image/*,.heic,.heif,.jfif" style="margin-bottom:8px"><button class="btn btn-outline btn-sm" type="submit">Update Photo</button></form>' +
+      // Profile (PII hidden from student dashboard; official forms are generated by the PG Coordinator)
+      out += '<div class="card">' +
+        '<h3 style="margin:0 0 8px">' + esc(s.regNumber) + '</h3>' +
+        '<p class="muted small" style="margin:0 0 12px">' + esc(s.programme) + ' &middot; ' + esc(s.specialisation) + '</p>' +
+        '<div class="grid cols-2" style="gap:12px">' +
+          '<div><label>Faculty</label><p style="margin:0">' + esc(s.faculty) + '</p></div>' +
+          '<div><label>Department</label><p style="margin:0">' + esc(s.department) + '</p></div>' +
+          '<div><label>Session</label><p style="margin:0">' + esc(sess(s)) + '</p></div>' +
+          '<div><label>Gender</label><p style="margin:0">' + esc(s.gender || '—') + '</p></div>' +
         '</div>' +
-        '<div style="flex:1;min-width:200px">' +
-          '<h3 style="margin:0 0 8px">' + esc(s.firstName + ' ' + s.otherNames + ' ' + s.surname) + '</h3>' +
-          '<p class="muted small" style="margin:0 0 12px">' + esc(s.regNumber) + ' &middot; ' + esc(s.programme) + ' &middot; ' + esc(s.specialisation) + '</p>' +
-          '<div class="grid cols-2" style="gap:12px">' +
-            '<div><label>Faculty</label><p style="margin:0">' + esc(s.faculty) + '</p></div>' +
-            '<div><label>Department</label><p style="margin:0">' + esc(s.department) + '</p></div>' +
-            '<div><label>Phone</label><p style="margin:0">' + esc(s.phoneNumber) + '</p></div>' +
-            '<div><label>Session</label><p style="margin:0">' + esc(sess(s)) + '</p></div>' +
-          '</div>' +
-        '</div>' +
-      '</div></div>';
+      '</div>';
 
       // Supervisors
       out += '<div class="grid cols-2">';
@@ -3534,18 +3528,18 @@
             '<button class="btn btn-danger btn-sm" data-action="remove-student" data-id="' + esc(s.regNumber) + '">Remove</button>';
         } else {
           actions = confirmTitleBtn(s) + '<button class="btn btn-outline btn-sm" data-action="assign-super" data-id="' + esc(s.regNumber) + '">Assign supervisors</button>' +
-            '<button class="btn btn-outline btn-sm" data-action="hod-card" data-id="' + esc(s.regNumber) + '">Print record</button>' +
+            (state.user && ['PG_Coordinator', 'SuperAdmin'].indexOf(state.user.role) > -1 ? '<button class="btn btn-outline btn-sm" data-action="hod-card" data-id="' + esc(s.regNumber) + '">Print record</button>' : '') +
             '<button class="btn btn-outline btn-sm" data-action="thread" data-id="' + esc(s.regNumber) + '">Messages</button>' +
             '<button class="btn btn-outline btn-sm" data-action="timeline" data-id="' + esc(s.regNumber) + '">Journey</button>';
         }
         var stage = esc(s.currentStage || 'Not set');
         var stageControl = role === 'coordinator' ? '<div class="field" style="margin:8px 0 0"><label>Update journey stage</label><select data-stage="' + esc(s.regNumber) + '" style="width:100%;font-size:12px">' + selectableStages_(s, false).map(function (st) { return '<option' + (st === s.currentStage ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') + '</select></div>' : '';
-        var initials = String(s.fullName || '?').trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() || '?';
+        var initials = s.fullName ? String(s.fullName).trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() : '?';
         var photo = s.passportFileId
           ? '<img class="student-card-photo" src="' + esc(thumb(s.passportFileId)) + '" alt="Passport photo of ' + esc(s.fullName || s.regNumber || 'student') + '" loading="lazy" onerror="this.style.display=&quot;none&quot;;this.nextElementSibling.style.display=&quot;flex&quot;">' +
             '<div class="student-card-photo-placeholder" style="display:none" aria-label="Photo unavailable">' + esc(initials) + '</div>'
           : '<div class="student-card-photo-placeholder" aria-label="No passport photo">' + esc(initials) + '</div>';
-        return '<article class="card student-profile-card"><div class="student-card-head"><div class="student-card-identity">' + (role === 'coordinator' ? selBox(s.regNumber) : '') + photo + '<div class="student-card-name"><h4 style="margin:0 0 4px">' + esc(s.fullName || 'Unnamed student') + '</h4><div class="student-reg">' + esc(s.regNumber) + '</div></div></div>' + statusBadge(s.status || (s.stalled ? 'Stalled' : 'Approved')) + '</div>' +
+        return '<article class="card student-profile-card"><div class="student-card-head"><div class="student-card-identity">' + (role === 'coordinator' ? selBox(s.regNumber) : '') + photo + '<div class="student-card-name"><h4 style="margin:0 0 4px">' + esc(s.fullName || s.regNumber) + '</h4>' + (s.fullName ? '<div class="student-reg">' + esc(s.regNumber) + '</div>' : '') + '</div></div>' + statusBadge(s.status || (s.stalled ? 'Stalled' : 'Approved')) + '</div>' +
           '<div class="student-meta"><span>Programme</span><strong>' + esc(s.programme || '—') + '</strong><span>Specialisation</span><span>' + esc(s.specialisation || '—') + '</span>' +
           '<span>Session</span><span>' + esc(sess(s) || '—') + '</span><span>Gender</span><span>' + esc(s.gender || '—') + '</span>' +
           '<span>Main supervisor</span><span>' + esc(s.mainSupervisor || '—') + '</span><span>' + coLabelFor_(s) + '</span><span>' + esc(s.coSupervisor || '—') + '</span>' +
@@ -3847,7 +3841,7 @@
       printWin('PG Report', '<h1>' + esc(BRAND.schoolName || 'Department of Physics Postgraduate Journey') + ' — Statistics Report</h1><p>Generated ' + esc(h.generatedAt) + ' &middot; Total students: ' + h.totalStudents + '</p>' +
         statTable('By Programme', h.byProgramme) + statTable('By Gender', h.byGender) + statTable('By Session', h.bySession) + statTable('By Journey Stage', h.byStage) + statTable('Submissions by Status', h.bySubmissionStatus) +
         '<h2>Student Register</h2><table><tr><th>Reg</th><th>Name</th><th>Gender</th><th>Programme</th><th>Session</th><th>Stage</th><th>Main Supervisor</th><th>Co-supervisor (I)</th><th>Co-supervisor II</th><th>Thesis Title</th></tr>' +
-        h.students.map(function (s) { return '<tr><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName) + '</td><td>' + esc(s.gender) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td><td>' + esc(s.currentStage) + '</td><td>' + esc(s.mainSupervisor) + '</td><td>' + esc(s.coSupervisor) + '</td><td>' + esc(s.secondCoSupervisor || '') + '</td><td>' + esc(s.thesisTitle || '') + '</td></tr>'; }).join('') + '</table>');
+        h.students.map(function (s) { return '<tr><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName || '—') + '</td><td>' + esc(s.gender) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td><td>' + esc(s.currentStage) + '</td><td>' + esc(s.mainSupervisor) + '</td><td>' + esc(s.coSupervisor) + '</td><td>' + esc(s.secondCoSupervisor || '') + '</td><td>' + esc(s.thesisTitle || '') + '</td></tr>'; }).join('') + '</table>');
     }
     /* Printable student record: A4 form with the University logo, passport photo (fetched privately), sections and signature lines.
        Shared by single printing (printCard) and bulk printing (bulkPrintRecords). */
@@ -3890,48 +3884,53 @@
       return (all || []).filter(function (x) { return String(x.regNumber) === String(reg) && x.status !== 'Draft'; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
     }
     function printCard(reg) {
-      var s = ((state.hod && state.hod.students) || []).filter(function (x) { return String(x.regNumber) === String(reg); })[0] ||
-        ((state.coordinator && state.coordinator.students) || []).filter(function (x) { return String(x.regNumber) === String(reg); })[0];
-      if (!s) { alert('Student record not found.'); return; }
+      if (!state.user || ['PG_Coordinator', 'SuperAdmin'].indexOf(state.user.role) === -1) { alert('Only the PG Coordinator can generate full student record forms.'); return; }
       var w = window.open('', '_blank');   // opened now (inside the click) so pop-up blockers allow it
       if (!w) { alert('Please allow pop-ups to print the record.'); return; }
       w.document.write('<!doctype html><title>Student Record</title><p style="font-family:Arial;margin:30px">Preparing the student record\u2026</p>');
+      var recP = authed('api_getStudentRecordForPrint', [String(reg)]).then(function (res) { return (res && res.records && res.records[0]) || null; });
       var subsP = (state.hod && state.hod.submissions) ? Promise.resolve(state.hod.submissions) : authed('api_listSubmissions').catch(function () { return []; });
-      var photoP = s.passportFileId ? authed('api_getPhotos', [String(s.passportFileId)], 'thumb').then(function (m) { return (m || {})[String(s.passportFileId)] || ''; }).catch(function () { return ''; }) : Promise.resolve('');
       var histP = authed('api_getSupervisorHistory', String(reg)).then(function (x) { return x.items || []; }).catch(function () { return []; });
-      Promise.all([subsP, photoP, histP]).then(function (r) {
-        var html = '<!doctype html><html><head><meta charset="utf-8"><title>Student Record \u2014 ' + esc(s.regNumber) + '</title><style>' + RECORD_CSS_ + '</style></head><body>' +
-          '<div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>' + recordFormHtml_(s, recordSubs_(r[0], reg), r[1], recordPrinter_(), new Date(), r[2]) + '</body></html>';
-        w.document.open(); w.document.write(html); w.document.close();
+      recP.then(function (s) {
+        if (!s) throw new Error('Student record not found.');
+        var photoP = s.passportFileId ? authed('api_getPhotos', [String(s.passportFileId)], 'thumb').then(function (m) { return (m || {})[String(s.passportFileId)] || ''; }).catch(function () { return ''; }) : Promise.resolve('');
+        return Promise.all([subsP, photoP, histP]).then(function (r) {
+          var html = '<!doctype html><html><head><meta charset="utf-8"><title>Student Record \u2014 ' + esc(s.regNumber) + '</title><style>' + RECORD_CSS_ + '</style></head><body>' +
+            '<div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>' + recordFormHtml_(s, recordSubs_(r[0], reg), r[1], recordPrinter_(), new Date(), r[2]) + '</body></html>';
+          w.document.open(); w.document.write(html); w.document.close();
+        });
       }).catch(function (err) { try { w.close(); } catch (e) {} setError(err); });
     }
     /** Bulk print: every student record matching the filters, one per page, behind a cover page with an index. */
     function bulkPrintRecords(session, prog, stage, withPhotos) {
+      if (!state.user || ['PG_Coordinator', 'SuperAdmin'].indexOf(state.user.role) === -1) { alert('Only the PG Coordinator can generate full student record forms.'); return; }
       var h = state.hod; if (!h) return;
-      var list = (h.students || []).filter(function (s) { return (!session || sess(s) === session) && (!prog || s.programme === prog) && (!stage || s.currentStage === stage); })
-        .sort(function (a, b) { return String(a.programme).localeCompare(String(b.programme)) || String(a.fullName).localeCompare(String(b.fullName)); });
-      if (!list.length) { alert('No students match these filters.'); return; }
-      if (list.length > 100 && !confirm(list.length + ' records will be prepared. This can take a while and make a long document. Continue?')) return;
+      var filtered = (h.students || []).filter(function (s) { return (!session || sess(s) === session) && (!prog || s.programme === prog) && (!stage || s.currentStage === stage); });
+      if (!filtered.length) { alert('No students match these filters.'); return; }
+      if (filtered.length > 100 && !confirm(filtered.length + ' records will be prepared. This can take a while and make a long document. Continue?')) return;
       var w = window.open('', '_blank');
       if (!w) { alert('Please allow pop-ups to print the records.'); return; }
       var say = function (t) { try { w.document.open(); w.document.write('<!doctype html><title>Student Records</title><p style="font-family:Arial;margin:30px">' + t + '</p>'); w.document.close(); } catch (e) {} };
-      say('Preparing ' + list.length + ' student records\u2026');
-      var photos = {}, ids = withPhotos ? list.map(function (s) { return s.passportFileId ? String(s.passportFileId) : ''; }).filter(Boolean) : [], chunks = [];
-      for (var i = 0; i < ids.length; i += 8) chunks.push(ids.slice(i, i + 8));
-      var done = 0, chain = Promise.resolve();
-      chunks.forEach(function (c) {
-        chain = chain.then(function () {
-          return authed('api_getPhotos', c, 'thumb').then(function (m) { Object.keys(m || {}).forEach(function (k) { photos[k] = m[k]; }); }).catch(function () {}).then(function () { done += c.length; say('Preparing ' + list.length + ' student records\u2026 photos ' + Math.min(done, ids.length) + ' of ' + ids.length); });
+      say('Preparing ' + filtered.length + ' student records\u2026');
+      authed('api_getStudentRecordForPrint', filtered.map(function (s) { return s.regNumber; })).then(function (res) {
+        var list = (res && res.records || []).slice().sort(function (a, b) { return String(a.programme).localeCompare(String(b.programme)) || String(a.fullName || a.regNumber).localeCompare(String(b.fullName || b.regNumber)); });
+        var photos = {}, ids = withPhotos ? list.map(function (s) { return s.passportFileId ? String(s.passportFileId) : ''; }).filter(Boolean) : [], chunks = [];
+        for (var i = 0; i < ids.length; i += 8) chunks.push(ids.slice(i, i + 8));
+        var done = 0, chain = Promise.resolve();
+        chunks.forEach(function (c) {
+          chain = chain.then(function () {
+            return authed('api_getPhotos', c, 'thumb').then(function (m) { Object.keys(m || {}).forEach(function (k) { photos[k] = m[k]; }); }).catch(function () {}).then(function () { done += c.length; say('Preparing ' + list.length + ' student records\u2026 photos ' + Math.min(done, ids.length) + ' of ' + ids.length); });
+          });
         });
-      });
-      chain.then(function () {
-        var now = new Date(), who = recordPrinter_(), scope = [session ? 'Session ' + session : 'All sessions', prog || 'All programmes', stage ? 'Stage: ' + stage : 'All stages'].join(' \u00B7 ');
-        var cover = '<div class="form cover"><div class="head"><img class="logo" src="' + esc(BRAND.logoUrl) + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="t"><div class="uni">University of Abuja</div><div class="dep">Department of Physics \u2014 Postgraduate Programme</div></div><div style="width:78px"></div></div>' +
-          '<div class="big">Postgraduate Student Records</div><div>' + esc(scope) + '</div><div style="margin-top:6px"><strong>' + list.length + '</strong> record' + (list.length === 1 ? '' : 's') + '</div>' +
-          '<table><tr><th style="width:50px">S/N</th><th>Reg No</th><th>Full Name</th><th>Programme</th><th>Stage</th></tr>' + list.map(function (s, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(s.currentStage) + '</td></tr>'; }).join('') + '</table>' +
-          '<div class="foot"><span>Printed ' + esc(now.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })) + (who ? ' by ' + esc(who) : '') + '</span><span>' + esc(BRAND.schoolName || '') + '</span></div></div>';
-        var forms = list.map(function (s) { return recordFormHtml_(s, recordSubs_(h.submissions, s.regNumber), s.passportFileId ? photos[String(s.passportFileId)] || '' : '', who, now); }).join('');
-        w.document.open(); w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Student Records</title><style>' + RECORD_CSS_ + '</style></head><body><div class="bar"><button onclick="window.print()">Print / Save as PDF (' + list.length + ' records)</button></div>' + cover + forms + '</body></html>'); w.document.close();
+        return chain.then(function () {
+          var now = new Date(), who = recordPrinter_(), scope = [session ? 'Session ' + session : 'All sessions', prog || 'All programmes', stage ? 'Stage: ' + stage : 'All stages'].join(' \u00B7 ');
+          var cover = '<div class="form cover"><div class="head"><img class="logo" src="' + esc(BRAND.logoUrl) + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="t"><div class="uni">University of Abuja</div><div class="dep">Department of Physics \u2014 Postgraduate Programme</div></div><div style="width:78px"></div></div>' +
+            '<div class="big">Postgraduate Student Records</div><div>' + esc(scope) + '</div><div style="margin-top:6px"><strong>' + list.length + '</strong> record' + (list.length === 1 ? '' : 's') + '</div>' +
+            '<table><tr><th style="width:50px">S/N</th><th>Reg No</th><th>Full Name</th><th>Programme</th><th>Stage</th></tr>' + list.map(function (s, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(s.currentStage) + '</td></tr>'; }).join('') + '</table>' +
+            '<div class="foot"><span>Printed ' + esc(now.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })) + (who ? ' by ' + esc(who) : '') + '</span><span>' + esc(BRAND.schoolName || '') + '</span></div></div>';
+          var forms = list.map(function (s) { return recordFormHtml_(s, recordSubs_(h.submissions, s.regNumber), s.passportFileId ? photos[String(s.passportFileId)] || '' : '', who, now); }).join('');
+          w.document.open(); w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Student Records</title><style>' + RECORD_CSS_ + '</style></head><body><div class="bar"><button onclick="window.print()">Print / Save as PDF (' + list.length + ' records)</button></div>' + cover + forms + '</body></html>'); w.document.close();
+        });
       }).catch(function (err) { try { w.close(); } catch (e) {} setError(err); });
     }
 

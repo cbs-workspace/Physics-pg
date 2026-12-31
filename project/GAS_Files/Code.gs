@@ -2166,11 +2166,11 @@ function dupFlags_(stu, all) {
 function passportPrivate_() { return true; }
 function api_getPhotos(token, ids, size) {
   var user = requireUser_(token), want = (ids || []).slice(0, 8).map(String), allowed = {};
+  var isPriv = ['PG_Coordinator', 'SuperAdmin'].indexOf(user.role) > -1;
+  if (!isPriv) return {};
   readTable_('Students').forEach(function (st) {
     if (!st.passportFileId) return;
-    var ok = user.role === 'Student' ? String(st.regNumber) === String(user.regNumber)
-      : assignedSupervisor_(user) ? supOf_(user, st) : ['PG_Coordinator', 'HoD', 'SuperAdmin'].indexOf(user.role) > -1;
-    if (ok) allowed[String(st.passportFileId)] = 1;
+    allowed[String(st.passportFileId)] = 1;
   });
   /* P4: size === 'thumb' serves Drive's small generated thumbnail (a few KB), which fits the script cache and is shared by every user for
      6 hours. The full photo (often over the 100 KB cache limit) was re-read from Drive on every page open. Falls back to the full photo
@@ -2189,6 +2189,54 @@ function api_getPhotos(token, ids, size) {
     } catch (e) { Logger.log('photo ' + id + ': ' + e); }
   });
   return out;
+}
+/** Official printable student record(s) with full PII (name, phone, passport photo id).
+ *  Restricted to PG_Coordinator and SuperAdmin; every generation is recorded in AuditLog. */
+function api_getStudentRecordForPrint(token, regNumbers) {
+  var user = requireUser_(token);
+  assertRole_(user, ['PG_Coordinator', 'SuperAdmin'], 'Only the PG Coordinator can generate full student record forms.');
+  var list = Array.isArray(regNumbers) ? regNumbers : (regNumbers ? [regNumbers] : []);
+  var want = list.map(function (r) { return String(r || '').trim(); }).filter(Boolean);
+  if (!want.length) throw new Error('No student registration number provided.');
+  var wantSet = {}; want.forEach(function (r) { wantSet[r] = 1; });
+  var staffById = {}, staffRecById = {};
+  readTable_('Staff').forEach(function (st) { staffById[st.id] = st.fullName; staffRecById[st.id] = st; });
+  var records = readTable_('Students').filter(function (s) { return wantSet[String(s.regNumber || '').trim()]; }).map(function (s) {
+    var admissionYear = academicYearFromReg_(s.regNumber) || s.yearOfAdmission || '';
+    var co2Id = co2IdFor_(s);
+    return {
+      regNumber: String(s.regNumber || '').trim(),
+      fullName: fullNameOf_(s),
+      surname: s.surname || '',
+      firstName: s.firstName || '',
+      otherNames: s.otherNames || '',
+      gender: s.gender || '',
+      yearOfAdmission: admissionYear,
+      session: studentSession_(s),
+      faculty: normFaculty_(s.faculty),
+      department: s.department || '',
+      programme: s.programme || '',
+      specialisation: s.specialisation || '',
+      currentStage: s.currentStage || '',
+      email: s.email || '',
+      phoneNumber: s.phoneNumber || '',
+      passportFileId: s.passportFileId || '',
+      thesisTitle: s.thesisTitle || '',
+      titleStatus: titleState_(s).status,
+      mainSupervisor: staffById[s.mainSupervisorId] || '',
+      coSupervisor: staffById[s.coSupervisorId] || '',
+      secondCoSupervisor: staffById[co2Id] || '',
+      mainSupervisorLabel: supWithRank_(staffRecById[s.mainSupervisorId]),
+      coSupervisorLabel: supWithRank_(staffRecById[s.coSupervisorId]),
+      secondCoSupervisorLabel: supWithRank_(staffRecById[co2Id])
+    };
+  });
+  if (records.length === 1) {
+    logAudit_(user.id, user.regNumber, 'RECORD_FORM_PRINT', records[0].regNumber, 'Generated official student record form');
+  } else if (records.length > 1) {
+    logAudit_(user.id, user.regNumber, 'BULK_RECORD_PRINT', 'bulk', 'Generated ' + records.length + ' official student record forms');
+  }
+  return { records: records };
 }
 /** Existing rows may still hold a link-shared photo; run once (safe to re-run) to remove it. */
 function restrictExistingPassports() {
@@ -3439,10 +3487,10 @@ function api_getStudentDashboardBase_(token) {
   anns.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
   return {
     student: {
-      regNumber: student.regNumber, surname: student.surname, firstName: student.firstName, otherNames: student.otherNames,
-      gender: student.gender, phoneNumber: student.phoneNumber, email: student.email,
+      regNumber: student.regNumber, surname: '', firstName: '', otherNames: '',
+      gender: student.gender, phoneNumber: '', email: student.email,
       faculty: normFaculty_(student.faculty), department: student.department, programme: student.programme,
-      specialisation: student.specialisation, passportUrl: student.passportUrl, passportFileId: student.passportFileId,
+      specialisation: student.specialisation, passportUrl: '', passportFileId: '',
       currentStage: student.currentStage, yearOfAdmission: academicYearFromReg_(student.regNumber) || student.yearOfAdmission,
       session: studentSession_(student), thesisTitle: student.thesisTitle || '', titleStatus: titleState_(student).status,
       titleOpen: titleState_(student).open, titleLocked: titleState_(student).locked,
@@ -3550,7 +3598,7 @@ function api_listSubmissions(token, filter) {
       compliance: user.role === 'Student' ? null : parseCompliance_(s.compliance),
       similarity: (user.role === 'Student' || s.similarity === '' || s.similarity === undefined) ? '' : s.similarity, similarityUrl: user.role === 'Student' ? '' : (s.similarityUrl || ''), similarityBy: user.role === 'Student' ? '' : (s.similarityBy || ''), similarityAt: user.role === 'Student' ? '' : (s.similarityAt || ''),
       blockOnFormat: formatBlockOn_(), similarityLimit: similarityLimit_(), similarityTracked: COMPLIANCE_TYPES.indexOf(s.type) !== -1, waitingDays: daysSince_(s.createdAt),
-      studentName: stu ? fullNameOf_(stu) : '', programme: stu ? stu.programme : ''
+      studentName: (['PG_Coordinator', 'SuperAdmin'].indexOf(user.role) > -1 && stu) ? fullNameOf_(stu) : '', programme: stu ? stu.programme : ''
     };
   });
 }
@@ -3766,12 +3814,13 @@ function api_deleteDraft() { return L_(api_deleteDraft_l, arguments); }
 function api_getCoordinatorDashboard(token) {
   var user = requireUser_(token);
   assertRole_(user, ['PG_Coordinator', 'HoD'], 'Access denied.');
+  var showPii = ['PG_Coordinator', 'SuperAdmin'].indexOf(user.role) > -1;
   var users = readTable_('Users');
   var students = readTable_('Students');
   var pending = users.filter(function (u) { return u.role === 'Student' && String(u.status) === 'Pending'; }).map(function (u) {
     var stu = studentByReg_(u.regNumber) || {};
-    return { regNumber: u.regNumber, fullName: u.fullName, email: u.email, programme: stu.programme || '', status: u.status,
-      phoneNumber: stu.phoneNumber || '', admissionLetterUrl: stu.admissionLetterUrl || '', flags: dupFlags_(stu, students) };
+    return { regNumber: u.regNumber, fullName: showPii ? u.fullName : '', email: showPii ? u.email : '', programme: stu.programme || '', status: u.status,
+      phoneNumber: showPii ? (stu.phoneNumber || '') : '', admissionLetterUrl: stu.admissionLetterUrl || '', flags: dupFlags_(stu, students) };
   });
   var allStudents = students.map(function (s) {
     var main = s.mainSupervisorId ? findById_('Staff', s.mainSupervisorId) : null;
@@ -3779,10 +3828,10 @@ function api_getCoordinatorDashboard(token) {
     var co2 = co2IdFor_(s) ? findById_('Staff', co2IdFor_(s)) : null;
     var u = userByRegExact_(s.regNumber);
     return {
-      regNumber: String(s.regNumber || '').trim(), fullName: fullNameOf_(s), firstName: s.firstName || '', surname: s.surname || '', programme: s.programme, specialisation: s.specialisation,
-      gender: s.gender || '', yearOfAdmission: academicYearFromReg_(s.regNumber) || s.yearOfAdmission || '', email: s.email || (u && u.email) || '',
-      phoneNumber: s.phoneNumber || '', faculty: normFaculty_(s.faculty), department: s.department || '',
-      passportFileId: s.passportFileId || '', admissionLetterUrl: s.admissionLetterUrl || '', mainSupervisor: main ? main.fullName : '', coSupervisor: co ? co.fullName : '', secondCoSupervisor: co2 ? co2.fullName : '',
+      regNumber: String(s.regNumber || '').trim(), fullName: showPii ? fullNameOf_(s) : '', firstName: showPii ? (s.firstName || '') : '', surname: showPii ? (s.surname || '') : '', programme: s.programme, specialisation: s.specialisation,
+      gender: s.gender || '', yearOfAdmission: academicYearFromReg_(s.regNumber) || s.yearOfAdmission || '', email: showPii ? (s.email || (u && u.email) || '') : '',
+      phoneNumber: showPii ? (s.phoneNumber || '') : '', faculty: normFaculty_(s.faculty), department: s.department || '',
+      passportFileId: showPii ? (s.passportFileId || '') : '', admissionLetterUrl: s.admissionLetterUrl || '', mainSupervisor: main ? main.fullName : '', coSupervisor: co ? co.fullName : '', secondCoSupervisor: co2 ? co2.fullName : '',
       mainSupervisorId: s.mainSupervisorId || '', coSupervisorId: s.coSupervisorId || '', secondCoSupervisorId: co2IdFor_(s),
       currentStage: s.currentStage, status: u ? u.status : '',
       session: studentSession_(s), thesisTitle: s.thesisTitle || '', titleStatus: titleState_(s).status
@@ -3793,13 +3842,13 @@ function api_getCoordinatorDashboard(token) {
   var stageRequests = readTable_('Requests').filter(function (r) { return r.type === 'Stage change' && r.status === 'Pending'; }).map(function (r) {
     var stu = studentByReg_(r.regNumber);
     var m = String(r.reason || '').match(/^\[Stage: ([^\]]+)\]\s*([\s\S]*)$/);
-    return { id: r.id, regNumber: r.regNumber, studentName: stu ? fullNameOf_(stu) : '', currentStage: stu ? stu.currentStage : '',
+    return { id: r.id, regNumber: r.regNumber, studentName: (showPii && stu) ? fullNameOf_(stu) : '', currentStage: stu ? stu.currentStage : '',
       requestedStage: m ? normStage_(m[1]) : '', note: m ? m[2] : String(r.reason || ''), createdAt: r.createdAt };
   }).reverse();
   var titleRequests = readTable_('Requests').filter(function (r) { return r.type === 'Title change' && r.status === 'Pending'; }).map(function (r) {
     var stu = studentByReg_(r.regNumber);
     var m = String(r.reason || '').match(/^\[Title\] ([^\n]+)\n\[Reason\] ([\s\S]*)$/);
-    return { id: r.id, regNumber: r.regNumber, studentName: stu ? fullNameOf_(stu) : '', currentTitle: stu ? stu.thesisTitle || '' : '', requestedTitle: m ? m[1] : '', reason: m ? m[2] : String(r.reason || ''), createdAt: r.createdAt };
+    return { id: r.id, regNumber: r.regNumber, studentName: (showPii && stu) ? fullNameOf_(stu) : '', currentTitle: stu ? stu.thesisTitle || '' : '', requestedTitle: m ? m[1] : '', reason: m ? m[2] : String(r.reason || ''), createdAt: r.createdAt };
   }).reverse();
   return { pending: pending, students: allStudents, staff: staffList, logins: logins, stages: CFG.JOURNEY_STAGES, stageRequests: stageRequests, titleRequests: titleRequests,
     presentationIntents: presentationIntentsForCoordinator_(user) };
@@ -4196,6 +4245,7 @@ function api_setThesisTitleByCoordinator() { return L_(api_setThesisTitleByCoord
 function api_getHoDStatsBase_(token) {
   var user = requireUser_(token);
   assertRole_(user, ['HoD', 'PG_Coordinator'], 'Access denied.');
+  var showPii = ['PG_Coordinator', 'SuperAdmin'].indexOf(user.role) > -1;
   var students = readTable_('Students'), users = readTable_('Users'), subs = readTable_('Submissions').filter(function (x) { return String(x.status) !== 'Draft'; });
   var count = function (o, k) { k = k || 'Unknown'; o[k] = (o[k] || 0) + 1; };
   var byProgramme = {}, byGender = {}, bySession = {}, byStage = {}, byStatus = {}, userByStatus = {};
@@ -4208,10 +4258,10 @@ function api_getHoDStatsBase_(token) {
     var admissionYear = academicYearFromReg_(s.regNumber) || s.yearOfAdmission || '';
     count(byProgramme, s.programme); count(byGender, s.gender); count(bySession, sessionLabel_(admissionYear) || 'Unknown'); count(byStage, s.currentStage);
     stuByReg[s.regNumber] = s;
-    return { regNumber: s.regNumber, fullName: fullNameOf_(s), gender: s.gender, programme: s.programme, specialisation: s.specialisation,
-      yearOfAdmission: admissionYear, session: sessionLabel_(admissionYear), thesisTitle: s.thesisTitle || '', titleStatus: titleState_(s).status, currentStage: s.currentStage, email: s.email, phoneNumber: s.phoneNumber,
+    return { regNumber: s.regNumber, fullName: showPii ? fullNameOf_(s) : '', gender: s.gender, programme: s.programme, specialisation: s.specialisation,
+      yearOfAdmission: admissionYear, session: sessionLabel_(admissionYear), thesisTitle: s.thesisTitle || '', titleStatus: titleState_(s).status, currentStage: s.currentStage, email: showPii ? s.email : '', phoneNumber: showPii ? s.phoneNumber : '',
       status: userByReg[String(s.regNumber)] ? userByReg[String(s.regNumber)].status : '',
-      faculty: normFaculty_(s.faculty), department: s.department, passportFileId: s.passportFileId || '', stalled: isStalled_(s),
+      faculty: normFaculty_(s.faculty), department: s.department, passportFileId: showPii ? (s.passportFileId || '') : '', stalled: isStalled_(s),
       mainSupervisorId: s.mainSupervisorId || '', coSupervisorId: s.coSupervisorId || '', secondCoSupervisorId: co2IdFor_(s),
       mainSupervisor: staffById[s.mainSupervisorId] || '', coSupervisor: staffById[s.coSupervisorId] || '', secondCoSupervisor: staffById[co2IdFor_(s)] || '',
       mainSupervisorLabel: supWithRank_(staffRecById[s.mainSupervisorId]), coSupervisorLabel: supWithRank_(staffRecById[s.coSupervisorId]), secondCoSupervisorLabel: supWithRank_(staffRecById[co2IdFor_(s)]) };
@@ -4220,7 +4270,7 @@ function api_getHoDStatsBase_(token) {
   users.forEach(function (u) { if (u.role === 'Student') count(userByStatus, u.status); });
   var subList = subs.map(function (s) {
     var stu = stuByReg[s.regNumber];
-    return { id: s.id, regNumber: s.regNumber, type: s.type, status: s.status, studentName: stu ? fullNameOf_(stu) : '', createdAt: s.createdAt,
+    return { id: s.id, regNumber: s.regNumber, type: s.type, status: s.status, studentName: (showPii && stu) ? fullNameOf_(stu) : '', createdAt: s.createdAt,
       inspectorComments: s.inspectorComments || '', reviewedBy: s.reviewedBy || '', reviewedAt: s.reviewedAt || '', driveFileUrls: s.driveFileUrls || '' };
   });
   var staff = filterWhere_('Staff', function (s) { return toBool_(s.active); }).map(function (s) { return { id: s.id, fullName: s.fullName, rank: s.rank, load: loadOf_(s.id) }; });
@@ -4242,20 +4292,19 @@ function api_getStaffDashboardBase_(token) {
   return {
     announcements: announcementsFor_('Staff', 10),
     meetings: filterWhere_('Meetings', function (m) { return regMap[m.regNumber]; }).map(function (m) {
-      var o = stripRow_(m), stu = studentByReg_(m.regNumber);
-      o.status = o.status || 'Logged'; o.studentName = stu ? fullNameOf_(stu) : String(m.regNumber); return o;
+      var o = stripRow_(m);
+      o.status = o.status || 'Logged'; o.studentName = String(m.regNumber); return o;
     }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 40),
     students: my.map(function (s) {
       var sid = presentationStaffId_(user);
       var myRole = supervisorRoleFor_(s, sid) || supRoleLabel_(s, 1);
       var others = supervisorIdsFor_(s).filter(function (id) { return String(id) !== String(sid); });
-      return { regNumber: s.regNumber, fullName: fullNameOf_(s), programme: s.programme, specialisation: s.specialisation, currentStage: s.currentStage,
-        passportFileId: s.passportFileId || '', email: s.email, phoneNumber: s.phoneNumber, stalled: isStalled_(s),
+      return { regNumber: s.regNumber, fullName: '', programme: s.programme, specialisation: s.specialisation, currentStage: s.currentStage,
+        passportFileId: '', email: '', phoneNumber: '', stalled: isStalled_(s),
         myRole: myRole, other: lab(others[0]), otherSupervisors: others.map(function (id) { return lab(id); }).filter(Boolean) };
     }),
     submissions: subs.map(function (s) {
-      var stu = studentByReg_(s.regNumber);
-      return { id: s.id, regNumber: s.regNumber, studentName: stu ? fullNameOf_(stu) : '', type: s.type, status: s.status, supervisorNotes: s.supervisorNotes,
+      return { id: s.id, regNumber: s.regNumber, studentName: '', type: s.type, status: s.status, supervisorNotes: s.supervisorNotes,
         inspectorComments: s.inspectorComments || '', driveFileUrls: s.driveFileUrls || '', endorsedBy: s.endorsedBy || '', createdAt: s.createdAt, needsEndorsement: needsEndorsement_(s), waitingDays: daysSince_(s.createdAt) };
     }),
     presentationIntents: presentationIntentsForStaff_(user)
@@ -8072,7 +8121,7 @@ function api_getExaminerDashboard(token) {
       var stu = studentByReg_(x.regNumber);
       var docs = examinerDocSubs_(x).sort(function (a, b) { return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)); });
       return { id: x.id, type: x.type, status: x.status, dueDate: x.dueDate, submittedAt: x.submittedAt, submissionId: docs.length ? docs[0].id : '',
-        student: stu ? fullNameOf_(stu) : x.regNumber, programme: stu ? stu.programme : '', thesisTitle: stu ? (stu.thesisTitle || '') : '',
+        student: x.regNumber, programme: stu ? stu.programme : '', thesisTitle: stu ? (stu.thesisTitle || '') : '',
         document: x.type === 'External' ? 'Thesis / Dissertation' : x.type === 'Internal (Second)' ? 'Second Progress Report (PhD second internal cycle)' : 'Progress Report (the presentation is assessed at the seminar; the slides are not shared)',
         recommendation: x.recommendation, score: x.score, comments: x.comments, scores: x.scores ? safeParse_(x.scores) : null, reportUrl: x.reportUrl || '',
         readOnly: String(x.status) === 'Revoked' };
@@ -8426,9 +8475,10 @@ function api_getStudentDashboard(token) {
   } catch (e) { Logger.log('student dashboard extras: ' + e); }
   return d;
 }
-function supervisionOverview_() {
+function supervisionOverview_(user) {
+  var showPii = user && ['PG_Coordinator', 'SuperAdmin'].indexOf(user.role) > -1;
   var students = readTable_('Students'), byReg = {}; students.forEach(function (s) { byReg[s.regNumber] = s; });
-  var nm = function (reg) { return byReg[reg] ? fullNameOf_(byReg[reg]) : String(reg); }, month = today_().slice(0, 7), days = feedbackDays_(), max = supMaxStudents_();
+  var nm = function (reg) { return (showPii && byReg[reg]) ? fullNameOf_(byReg[reg]) : String(reg); }, month = today_().slice(0, 7), days = feedbackDays_(), max = supMaxStudents_();
   var concerns = readTable_('Concerns').map(function (c) { var o = stripRow_(c); o.studentName = nm(c.regNumber); return o; }).sort(function (a, b) { return (String(a.status) === 'Open' ? 0 : 1) - (String(b.status) === 'Open' ? 0 : 1) || String(b.createdAt).localeCompare(String(a.createdAt)); }).slice(0, 60);
   var overdue = readTable_('Submissions').filter(function (s) { return needsEndorsement_(s) && !String(s.endorsedBy || '').trim() && ['Submitted', 'Under Review'].indexOf(String(s.status)) > -1 && daysSince_(s.createdAt) > days; })
     .map(function (s) { var st = byReg[s.regNumber], m = st && st.mainSupervisorId && findById_('Staff', st.mainSupervisorId); return { id: s.id, studentName: nm(s.regNumber), regNumber: s.regNumber, type: s.type, waitingDays: daysSince_(s.createdAt), supervisor: m ? m.fullName : '—' }; })
@@ -8444,7 +8494,7 @@ function supervisionOverview_() {
 }
 function api_getHoDStats(token) {
   var d = api_getHoDStatsBase_(token);
-  try { d.supervision = supervisionOverview_(); } catch (e) { Logger.log('supervision overview: ' + e); }
+  try { d.supervision = supervisionOverview_(requireUser_(token)); } catch (e) { Logger.log('supervision overview: ' + e); }
   return d;
 }
 
