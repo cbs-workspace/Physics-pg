@@ -422,17 +422,45 @@ server works).
 
 ## Git (commit & push)
 
-- Repo: `https://github.com/cbs-workspace/Physics-pg.git` (`main`).
-- **Always ask the user before committing and before pushing.** Never commit or push on your own initiative.
-- Stage explicit paths only (`git add <paths>`). Never `git add -A` / `git add .`.
-- Before committing: review `git status`, `git diff --stat`, and `git log --oneline -10`; if code changed, run `npm --prefix project run build` and confirm it passes.
-- Use a concise commit message that matches repo style. Push only after explicit confirmation:
+Source of truth is `https://github.com/cbs-workspace/Physics-pg.git` on branch
+`main`. Pushing `main` triggers an automatic Cloudflare Pages build of the static
+site (~30–60 s); it does **not** deploy the Apps Script portal (that is a manual
+paste + *New version*, see above).
+
+**Agents and helpers must always ask the site owner before committing AND again
+before pushing** — never commit or push on your own initiative, and do not treat
+"work on the site" as permission. Even when asked to "commit and push", show
+what is staged / committed and get explicit confirmation at each step; if the
+owner aborts or says "check again", stop and re-check state instead of pushing.
+
+Seamless workflow once confirmed:
+
+```bash
+git status --short --branch
+git diff --stat
+git log --oneline -10
+git diff origin/main --stat       # what will actually be published
+
+npm --prefix project run build    # required whenever code changed; must pass
+
+git add <file1> <file2> …         # explicit paths only, NEVER git add -A / .
+git diff --cached --stat          # review the staged files
+git commit -m "<concise message matching repo style>"
+```
+
+Then ask for explicit confirmation before:
 
 ```bash
 git push origin main
 ```
 
+- Stage only intended files: exclude `project/dist/`, `node_modules/`,
+  `.wrangler/`, `*.log`, `docs/Staff.xlsx`, Word temp `~$*` files, and any token,
+  password or secret.
 - Never force-push, amend a pushed commit, or rewrite `main`.
+- If the working tree is still dirty after a commit (aborted push, reverted
+  edit), re-check `git diff` and `git diff origin/main --stat` before pushing so
+  the published commit matches the working tree.
 
 ---
 

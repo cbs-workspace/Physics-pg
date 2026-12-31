@@ -26,8 +26,9 @@
  *     call rejects with "runs on the official portal")
  *
  * Assets: images/Phy_Complex.png, images/PG_Journey_Animated.svg,
- * images/PG_Journey_Infographic.svg (detailed poster below the animated one) and
- * audio/music1.mp3 are copied.
+ * images/PG_Journey_Infographic.svg (detailed poster below the animated one),
+ * audio/music1.mp3, audio/music2.mp3 and the printable
+ * docs/PG_Registration_Privacy_Consent.html are copied.
  * Run: npm run build   (output in dist/, deploy that folder).
  */
 const fs = require("fs");
@@ -314,7 +315,7 @@ for (const view of VIEWS) {
 writeFile("register/index.html", portalFramePage({
   view: "register",
   title: "Student Registration",
-  description: "Register as a new postgraduate student of the Department of Physics, University of Abuja — submit your details and passport photograph, then track approval.",
+  description: "Register as a new postgraduate student of the Department of Physics, University of Abuja — submit your details, accept the privacy notice, then track approval.",
   frameTitle: "Student registration form",
   cross: { href: "/login/", label: "Login" },
   hint: 'Already have an account? <a href="/login/">Sign in to the portal</a>. Trouble registering? <a href="/contact/">Contact the PG Coordinator</a>.',
@@ -334,6 +335,7 @@ copyAsset("images/PG_Journey_Animated.svg");
 copyAsset("images/PG_Journey_Infographic.svg");
 copyAsset("audio/music1.mp3");
 copyAsset("audio/music2.mp3");
+copyAsset("docs/PG_Registration_Privacy_Consent.html");
 
 /** Retired pages → Home (permanent). Cloudflare Pages serves any real file
  *  first, so these only apply while /about/ and /programmes/ do not exist. */

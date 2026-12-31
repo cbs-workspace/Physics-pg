@@ -61,8 +61,10 @@ output dir `dist`. `/exec` URL is baked into `GAS_EXEC` in
   semantics; `serve-pg.js` and `build-pg.js` both use it so preview == production.
 - `build-pg.js` pre-renders `home`/`contact`, writes `404.html` (a copy of home),
   builds `/register/` + `/login/` as full-page iframes of
-  `…exec?page=…&embed=1&back=%2F`, copies images + both music tracks, writes
-  `_redirects`, and injects a JSONP bridge for `google.script.run` (announcements
+  `…exec?page=…&embed=1&back=%2F`, copies images + both music tracks +
+  `docs/PG_Registration_Privacy_Consent.html` (the printable NDPA privacy notice
+  and consent form linked from the registration page; Apps Script cannot serve
+  binaries), writes `_redirects`, and injects a JSONP bridge for `google.script.run` (announcements
   + enquiry only; everything else rejects *"runs on the official portal"*).
 - `serve-pg.js` renders the same template against an in-memory mock of only a
   subset of the `api_*` endpoints (including the document catalogue, replacement
@@ -207,6 +209,23 @@ output dir `dist`. `/exec` URL is baked into `GAS_EXEC` in
   `demo.*` rows from the live sheet with `removeDemoAccounts()`. Never re-seed the
   live sheet; real credentials live with the site owner, never in this repo.
 
+## Registration & NDPA consent
+
+- Required registration fields: Registration Number, Gender, Email, Faculty,
+  Department, Programme, Specialisation, plus the mandatory unticked consent
+  checkbox (`payload.consent === true`, enforced in `api_register_locked_` and
+  logged to `AuditLog` with notice version). Surname, First Name, Other Names
+  and Phone Number are optional and muted (`.opt-field`); Passport Photo and
+  Admission Letter file inputs are `disabled` — those documents are submitted
+  physically to the department, so `Students.passportFileId`,
+  `passportUrl` and `admissionLetterUrl` stay empty on registration.
+- The printable Privacy Notice & Consent Form is
+  `project/docs/PG_Registration_Privacy_Consent.html`, copied into `dist/docs/`
+  by `build-pg.js` and linked from the registration page via the static host
+  (`https://physics-pg.pages.dev/docs/…`). The notice version string appears in
+  the document, the audit log entry and the confirmation email — update all
+  three together.
+
 ## Local preview logins
 
 Sign in with the **registration number** (not an email/username), password
@@ -251,12 +270,31 @@ registration form.)
 
 ## Git (commit & push)
 
-- Repo: `https://github.com/cbs-workspace/Physics-pg.git` (`origin`, branch `main`).
-- **Always ask the user before committing and before pushing.** Never commit or push on your own initiative.
-- Stage explicit paths only (`git add <paths>`). Never `git add -A` / `git add .`.
-- Before committing: review `git status`, `git diff --stat`, and recent `git log`; run `npm --prefix project run build` when code changed and confirm it passes.
-- Commit with a concise message that matches repo style. Push only after explicit user confirmation: `git push origin main`.
-- Never force-push, amend a pushed commit, or rewrite `main`.
+- Remote: `https://github.com/cbs-workspace/Physics-pg.git` (`origin`, branch `main`).
+  A push to `main` auto-deploys the static site on Cloudflare Pages (~30–60 s);
+  it does **not** deploy the Apps Script portal (see Deploy above).
+- **Confirmation gate — always ask before `git commit` AND again before `git push`.**
+  Never commit or push on your own initiative, and never treat "work on the site"
+  as permission. Even for a request that says "commit and push", show the user
+  what is staged / committed and get explicit confirmation at each step. If the
+  user aborts or says "check again", stop and re-check state instead of pushing.
+- Seamless workflow once confirmed:
+  1. Inspect `git status --short --branch`, `git diff --stat`,
+     `git log --oneline -10`, and `git diff origin/main --stat` so you know
+     exactly what will be published.
+  2. If any code changed, run `npm --prefix project run build` and require it to
+     pass before staging (the `check-escape` gate blocks bad commits).
+  3. Stage **explicit paths** only: `git add <file1> <file2> …`. Never
+     `git add -A` / `git add .`. Exclude `project/dist/`, `node_modules/`,
+     `.wrangler/`, `*.log`, `docs/Staff.xlsx`, Word temp `~$*` files, and any
+     token, password or secret (see "Never do / never commit").
+  4. Review `git diff --cached --stat`, then commit with a concise message
+     matching recent `git log` style.
+  5. Ask for explicit push confirmation; only then `git push origin main`.
+     Never force-push, amend a pushed commit, or rewrite `main`.
+- If the working tree is still dirty after a commit (e.g. an aborted push or a
+  reverted edit), re-check `git diff` and `git diff origin/main --stat` before
+  pushing so you do not publish a commit whose working tree disagrees with it.
 
 ## Never do / never commit
 

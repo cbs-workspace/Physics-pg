@@ -1896,18 +1896,19 @@ function toTitleText_(v) {
 /** Serialised wrapper: one writer at a time so read-check-write cannot interleave. */
 function api_register_locked_(payload) {
   if (!payload) throw new Error('Missing form data.');
+  if (payload.consent !== true) throw new Error('Please read and accept the Privacy Notice and Consent Form before submitting your registration.');
   var reg = cleanRegInput_(payload.regNumber);
   if (!validateRegNumber_(reg)) throw new Error('Invalid registration number. Use UA/pg2026/003531, 26/408PHYX/040 (capital letters; the first two digits are the admission year and cannot be in the future), Phd/sci/16586006 or 1750806006.');
   payload.surname = toUpperName_(payload.surname);
   payload.firstName = toTitleCase_(payload.firstName);
   payload.otherNames = toTitleCase_(payload.otherNames);
-  if (!validateName_(payload.surname)) throw new Error('Surname must be at least 2 letters.');
-  if (!validateName_(payload.firstName)) throw new Error('First name must be at least 2 letters (letters, hyphen and apostrophe only).');
+  if (payload.surname && !validateName_(payload.surname)) throw new Error('Surname must be at least 2 letters.');
+  if (payload.firstName && !validateName_(payload.firstName)) throw new Error('First name must be at least 2 letters (letters, hyphen and apostrophe only).');
   if (payload.otherNames && !validateName_(payload.otherNames)) throw new Error('Other names may contain letters, spaces, hyphens and apostrophes only.');
   var email = cleanEmail_(payload.email);
   if (!validateEmail_(email)) throw new Error('Invalid email address. Use the form name@example.com.');
-  var phone = validatePhone_(payload.phoneNumber);
-  if (!phone) throw new Error('Invalid phone number. Use 11 digits starting with 0 (e.g. 08123456789), or the +234 form (e.g. +234 8123 456 789).');
+  var phone = payload.phoneNumber ? validatePhone_(payload.phoneNumber) : '';
+  if (payload.phoneNumber && !phone) throw new Error('Invalid phone number. Use 11 digits starting with 0 (e.g. 08123456789), or the +234 form (e.g. +234 8123 456 789).');
   if (CFG.PROGRAMMES.indexOf(payload.programme) === -1) throw new Error('Invalid programme.');
   if (CFG.SPECIALISATIONS.indexOf(payload.specialisation) === -1) throw new Error('Invalid specialisation.');
   if (['Male', 'Female'].indexOf(payload.gender) === -1) throw new Error('Gender must be Male or Female.');
@@ -1916,30 +1917,18 @@ function api_register_locked_(payload) {
   if (findUserByReg_(reg)) throw new Error('Registration number already registered.');
   if (findWhere_('Users', function (u) { return String(u.email || '').toLowerCase() === email; })) throw new Error('This email address is already used by another account. Use a different email, or contact the PG Coordinator if this is a mistake.');
 
-  // Public and unauthenticated: every registration saves a photo, writes rows and sends two emails, so cap the volume before any of that happens.
+  // Public and unauthenticated: every registration writes rows and sends two emails, so cap the volume before any of that happens.
   if (rateLimitHit_('reg_hour', capSetting_('REGISTER_HOURLY_MAX', 20), 3600) || dailyCapHit_('reg', capSetting_('REGISTER_DAILY_MAX', 60)))
     throw new Error('Registration is very busy right now. Please try again later, or contact the PG Coordinator.');
-  // Upload passport
-  if (!payload.passportPhoto || !payload.passportPhoto.dataUrl) throw new Error('Passport photo is required.');
-  var fileInfo = savePassportPhoto_(payload.passportPhoto, reg);
-  // Optional. A problem with the letter must not cost the student their registration (the passport is already saved):
-  // register without it and tell the student, so the PG Coordinator is not left thinking none was attached.
-  var letterInfo = null, letterNote = '';
-  if (payload.admissionLetter && payload.admissionLetter.dataUrl) {
-    try { letterInfo = saveAdmissionLetter_(payload.admissionLetter, reg); }
-    catch (letterErr) {
-      Logger.log('Registration ' + reg + ': admission letter not saved: ' + (letterErr && letterErr.message ? letterErr.message : letterErr));
-      letterNote = ' Your admission letter could NOT be saved (' + (letterErr && letterErr.message ? letterErr.message : 'upload failed') + '). Please send it to the PG Coordinator through Inquiries after you sign in.';
-    }
-  }
 
   var salt = makeSalt_();
   var now = nowIso_();
+  var fullName = [payload.firstName, payload.otherNames, payload.surname].filter(Boolean).join(' ');
 
   appendRow_('Students', {
     regNumber: reg,
-    surname: String(payload.surname).trim(),
-    firstName: String(payload.firstName).trim(),
+    surname: String(payload.surname || '').trim(),
+    firstName: String(payload.firstName || '').trim(),
     otherNames: String(payload.otherNames || '').trim(),
     gender: payload.gender,
     phoneNumber: phone,
@@ -1948,9 +1937,9 @@ function api_register_locked_(payload) {
     department: fd.department,
     programme: payload.programme,
     specialisation: payload.specialisation,
-    passportFileId: fileInfo.id,
-    passportUrl: fileInfo.url,
-    admissionLetterUrl: letterInfo ? letterInfo.url : '',
+    passportFileId: '',
+    passportUrl: '',
+    admissionLetterUrl: '',
     mainSupervisorId: '',
     coSupervisorId: '',
     coSupervisor2Id: '',
@@ -1966,19 +1955,19 @@ function api_register_locked_(payload) {
     passwordHash: hashPassword_(genTempPassword_(), salt),   // placeholder nobody knows; a one-time password is emailed on approval
     salt: salt,
     role: 'Student',
-    fullName: payload.firstName + ' ' + payload.surname,
+    fullName: fullName || reg,
     firstLogin: true,
     active: true,
     status: 'Pending',
     createdAt: now
   });
 
-  logAudit_('system', 'public', 'REGISTER', reg, 'New student: ' + payload.surname + ' ' + payload.firstName);
+  logAudit_('system', 'public', 'REGISTER', reg, 'New student: ' + (fullName || reg) + ' | NDPA consent accepted (privacy notice & consent form v2026-12-31) at ' + now + '; signed copy to be submitted physically');
   try {
     notifyRegistrationReceived_({
       regNumber: reg,
-      firstName: String(payload.firstName).trim(),
-      surname: String(payload.surname).trim(),
+      firstName: String(payload.firstName || '').trim(),
+      surname: String(payload.surname || '').trim(),
       otherNames: String(payload.otherNames || '').trim(),
       gender: payload.gender,
       phoneNumber: phone,
@@ -1989,7 +1978,7 @@ function api_register_locked_(payload) {
       specialisation: payload.specialisation
     });
   } catch (mailErr) { Logger.log('Registration email failed for ' + reg + ': ' + (mailErr && mailErr.message ? mailErr.message : mailErr)); }
-  return { ok: true, message: 'Registration submitted. Awaiting PG Coordinator approval.' + letterNote, letterSaved: !!letterInfo || !letterNote };
+  return { ok: true, message: 'Registration submitted. Awaiting PG Coordinator approval. Please submit your signed Privacy Notice & Consent Form physically to the PG Coordinator.' };
 }
 function api_register(payload) { verifyTurnstile_(payload && payload.captchaToken); var a = arguments; return withScriptLock_(function () { return api_register_locked_.apply(null, a); }, 30000); }
 
@@ -2007,23 +1996,25 @@ function notifyRegistrationReceived_(p) {
     ['Programme', p.programme],
     ['Specialisation', p.specialisation]
   ];
-  var text = [CFG.APP_NAME + ' — registration received', '', 'Dear ' + p.firstName + ' ' + p.surname + ',', '',
+  var greeting = [p.firstName, p.surname].filter(Boolean).join(' ') || 'Student';
+  var text = [CFG.APP_NAME + ' — registration received', '', 'Dear ' + greeting + ',', '',
     'Your registration has been received and is awaiting approval by the PG Coordinator.', '']
     .concat(rows.map(function (r) { return r[0] + ': ' + (r[1] || '—'); }))
-    .concat(['', 'You will receive another email once your registration has been reviewed.',
+    .concat(['', 'Please also submit your signed Privacy Notice & Consent Form physically to the PG Coordinator.',
+      'You will receive another email once your registration has been reviewed.',
       'You can also check your status on the Register page at any time.']).join('\n');
   var html = '<h2 style="color:#14532d;margin:0 0 4px;font-size:18px">' + escHtml_(CFG.APP_NAME) + '</h2>' +
     '<p style="color:#66756f;margin:0 0 16px;font-size:13px">Registration received</p>' +
-    '<p style="margin:0 0 12px">Dear ' + escHtml_(p.firstName + ' ' + p.surname) + ', your registration has been received and is <strong>awaiting approval</strong> by the PG Coordinator.</p>' +
+    '<p style="margin:0 0 12px">Dear ' + escHtml_(greeting) + ', your registration has been received and is <strong>awaiting approval</strong> by the PG Coordinator.</p>' +
     '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">' +
     rows.map(function (r) {
       return '<tr><td style="padding:6px 8px;border:1px solid #e2e8e4;background:#f4f7f5;color:#14532d;white-space:nowrap"><strong>' + escHtml_(r[0]) + '</strong></td><td style="padding:6px 8px;border:1px solid #e2e8e4">' + escHtml_(String(r[1] || '—')) + '</td></tr>';
     }).join('') +
-    '</table><p style="color:#66756f;font-size:13px;margin-top:12px">You will receive another email once your registration has been reviewed. You can also check your status on the Register page at any time.</p>';
+    '</table><p style="color:#66756f;font-size:13px;margin-top:12px">Please also submit your signed Privacy Notice &amp; Consent Form physically to the PG Coordinator. You will receive another email once your registration has been reviewed. You can also check your status on the Register page at any time.</p>';
   // Sent to the student alone (no BCC, no portal link): BCC'ing a third party and links to a free-hosting domain both raise the spam score.
   sendPortalMail_({ to: p.email, subject: 'Registration received — ' + p.regNumber, body: text, htmlBody: html, noLoginLink: true });
   noteOversight_('New registration awaiting approval — ' + p.regNumber,
-    p.firstName + ' ' + p.surname + ' (' + p.regNumber + ', ' + p.programme + ') is awaiting approval on the Coordinator dashboard.');
+    greeting + ' (' + p.regNumber + ', ' + p.programme + ') is awaiting approval on the Coordinator dashboard.');
 }
 
 /** Branded approve/reject decision email to the student. */

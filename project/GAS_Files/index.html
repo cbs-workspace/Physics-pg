@@ -118,6 +118,11 @@
     @media (max-width: 900px) { .grid.cols-2, .grid.cols-3, .grid.cols-4 { grid-template-columns: 1fr; } }
     label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
     .field { margin-bottom: 14px; }
+    .opt-field label { opacity: .6; font-weight: 500; }
+    .opt-field input { background: var(--surface-2); color: var(--text-muted); }
+    .opt-field input:focus { color: var(--text); background: var(--surface); }
+    input[type=file]:disabled { opacity: .55; cursor: not-allowed; }
+    .consent-box { border: 1px solid var(--border); background: var(--surface-2); border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.5; }
     .pw-wrap { position: relative; }
     .pw-wrap input { padding-right: 40px; }
     .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
@@ -798,13 +803,13 @@
               <form id="register-form">
                 <div class="field"><label>Registration Number *</label><input type="text" name="regNumber" required placeholder="e.g. UA/pg2026/003531" autocapitalize="off" autocomplete="off" spellcheck="false"><div class="small muted" style="margin-top:4px">Older numbers such as Phd/sci/16586006 or 1750806006 are also accepted. In the 25/408PHYX/040 format the letters are capitalised for you and the first two digits are your admission year (25 = 2025).</div></div>
                 <div class="row-cols" style="--cols:3">
-                  <div class="field"><label>Surname *</label><input type="text" name="surname" required autocomplete="family-name" autocapitalize="characters"></div>
-                  <div class="field"><label>First Name *</label><input type="text" name="firstName" required autocomplete="given-name" autocapitalize="words"></div>
-                  <div class="field"><label>Other Names</label><input type="text" name="otherNames" autocomplete="additional-name" autocapitalize="words"></div>
+                  <div class="field opt-field"><label>Surname <span class="small">(optional)</span></label><input type="text" name="surname" autocomplete="family-name" autocapitalize="characters"></div>
+                  <div class="field opt-field"><label>First Name <span class="small">(optional)</span></label><input type="text" name="firstName" autocomplete="given-name" autocapitalize="words"></div>
+                  <div class="field opt-field"><label>Other Names <span class="small">(optional)</span></label><input type="text" name="otherNames" autocomplete="additional-name" autocapitalize="words"></div>
                 </div>
                 <div class="row-cols" style="--cols:3">
                   <div class="field"><label>Gender *</label><select name="gender" required><option value="">Select</option><option>Male</option><option>Female</option></select></div>
-                  <div class="field"><label>Phone Number *</label><input type="tel" name="phoneNumber" required placeholder="08123456789" inputmode="tel" autocomplete="tel" maxlength="17" title="11 digits starting with 0, e.g. 08123456789 (or +234 8123 456 789)"><div class="small muted" style="margin-top:4px">11 digits starting with 0, e.g. 08123456789. The +234 form (e.g. +234 8123 456 789) is also accepted.</div></div>
+                  <div class="field opt-field"><label>Phone Number <span class="small">(optional)</span></label><input type="tel" name="phoneNumber" placeholder="08123456789" inputmode="tel" autocomplete="tel" maxlength="17" title="11 digits starting with 0, e.g. 08123456789 (or +234 8123 456 789)"><div class="small muted" style="margin-top:4px">11 digits starting with 0, e.g. 08123456789. The +234 form (e.g. +234 8123 456 789) is also accepted.</div></div>
                   <div class="field"><label>Email *</label><input type="email" name="email" required inputmode="email" autocomplete="email" maxlength="254"></div>
                 </div>
                 <div class="row-cols" style="--cols:2">
@@ -831,8 +836,15 @@
                     </select>
                   </div>
                 </div>
-                <div class="field"><label>Passport Photo * <span class="muted" style="font-weight:400">(any photo &mdash; JPG, PNG, WEBP or HEIC; large photos are resized for you)</span></label><input type="file" name="passportPhoto" accept="image/*,.heic,.heif,.jfif" required></div>
-                <div class="field"><label>Admission letter <span class="muted" style="font-weight:400">(optional &mdash; PDF, max 3 MB; only the PG Coordinator and HoD can open it)</span></label><input type="file" name="admissionLetter" accept=".pdf,application/pdf"></div>
+                <div class="field"><label class="muted" style="opacity:.6">Passport Photo <span class="small">(upload disabled &mdash; submit physically to the department)</span></label><input type="file" name="passportPhoto" accept="image/*,.heic,.heif,.jfif" disabled></div>
+                <div class="field"><label class="muted" style="opacity:.6">Admission letter <span class="small">(upload disabled &mdash; submit physically to the department)</span></label><input type="file" name="admissionLetter" accept=".pdf,application/pdf" disabled></div>
+                <div class="field consent-box">
+                  <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-weight:500;margin:0">
+                    <input type="checkbox" name="consent" required style="margin-top:3px;flex:none;width:auto">
+                    <span>I have read the <a href="https://physics-pg.pages.dev/docs/PG_Registration_Privacy_Consent.html" target="_blank" rel="noopener">Privacy Notice and Consent Form</a> and consent to the processing of my personal data by the Department of Physics, University of Abuja for registration, verification and academic administration in accordance with the Nigeria Data Protection Act 2023.</span>
+                  </label>
+                  <p class="small muted" style="margin:10px 0 0">Download, sign and submit the printed <a href="https://physics-pg.pages.dev/docs/PG_Registration_Privacy_Consent.html" target="_blank" rel="noopener">Privacy Notice &amp; Consent Form</a> physically to the PG Coordinator. Online registration proceeds normally.</p>
+                </div>
                 <div class="sticky-actions"><button class="btn btn-primary btn-block" type="submit" id="reg-submit">Review Details</button></div>
               </form>
               <p class="small muted" style="text-align:center;margin-top:16px">Already registered? <a href="?page=login">Login here</a></p>
@@ -6137,7 +6149,7 @@ function linkify(t) {
         '<h3 style="margin:0 0 16px">Assign Supervisors — ' + esc(regNumber) + '</h3>' +
         '<form id="assign-form" data-id="' + esc(regNumber) + '">' +
           '<div class="field"><label>Main Supervisor</label><select name="mainSupervisorId">' + staffOptionsHtml(staffSrc, stu && stu.mainSupervisorId, '— None —') + '</select></div>' +
-          '<div class="field"><label>' + coLabelFor_(stu) + '</label><select name="coSupervisorId">' + staffOptionsHtml(staffSrc, stu && stu.coSupervisorId, '— None —') + '</select></div>' +
+          '<div class="field"><label>' + esc(coLabelFor_(stu)) + '</label><select name="coSupervisorId">' + staffOptionsHtml(staffSrc, stu && stu.coSupervisorId, '— None —') + '</select></div>' +
           (isPhdSt_(stu) ? '<div class="field"><label>Co-supervisor II (PhD only)</label><select name="coSupervisor2Id">' + staffOptionsHtml(staffSrc, stu.secondCoSupervisorId, '— None —') + '</select><p class="small muted" style="margin:4px 0 0">A PhD student may have Co-supervisor I and Co-supervisor II. Each role must be a different person.</p></div>' : '') +
           '<div class="field"><label>Reason for change <span class="muted">(required when replacing or removing a supervisor)</span></label><input name="reason" maxlength="300" placeholder="e.g. sabbatical, resignation, conflict of interest, student request"></div>' +
           '<div class="row"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-outline" type="button" data-action="sup-hist" data-id="' + esc(regNumber) + '">History</button><button class="btn btn-outline" type="button" data-action="close-modal">Cancel</button></div>' +
@@ -6277,26 +6289,23 @@ function linkify(t) {
       return '<tr><td style="padding:6px 8px;border:1px solid var(--border);background:var(--surface-2);font-weight:600;white-space:nowrap">' + esc(label) + '</td>' +
         '<td style="padding:6px 8px;border:1px solid var(--border)">' + esc(value || '—') + '</td></tr>';
     }
-    function showReview(d, file) {
+    function showReview(d) {
       var rows = [
         ['Registration number', d.regNumber],
-        ['Name', [d.firstName, d.otherNames, d.surname].filter(Boolean).join(' ')],
         ['Gender', d.gender],
-        ['Phone number', d.phoneNumber],
         ['Email', d.email],
         ['Faculty', d.faculty],
         ['Department', d.department],
         ['Programme', d.programme],
         ['Specialisation', d.specialisation],
-        ['Admission letter', d.admissionLetter ? d.admissionLetter.name : 'None attached']
+        ['Data protection consent', 'Accepted (signed copy to be submitted physically)']
       ];
+      var name = [d.firstName, d.otherNames, d.surname].filter(Boolean).join(' ');
+      if (name) rows.splice(1, 0, ['Name', name]);
+      if (d.phoneNumber) rows.splice(rows.findIndex(function (r) { return r[0] === 'Email'; }), 0, ['Phone number', d.phoneNumber]);
       var rowsHtml = rows.map(function (r) { return reviewRow(r[0], r[1]); }).join('');   // reviewRow escapes both cells
       document.getElementById('reg-review').innerHTML =
-        '<div class="row" style="align-items:flex-start;gap:16px;flex-wrap:wrap">' +
-        '<div><img src="' + esc(file.dataUrl) + '" alt="Passport photo" style="width:110px;border:1px solid var(--border);border-radius:8px;display:block">' +
-        '<div class="small muted" style="text-align:center;margin-top:6px">Passport</div></div>' +
-        '<div style="flex:1;min-width:240px"><table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:13.5px">' +
-        rowsHtml + '</table></div></div>';
+        '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:13.5px">' + rowsHtml + '</table>';
     }
 
     loadFacDep().then(function () { fillFacDep(document.getElementById('register-form')); }).catch(function (err) {
@@ -6310,7 +6319,9 @@ function linkify(t) {
       var form = e.target;
       if (!enforceForm(form)) return;
       var d = {};
-      form.querySelectorAll('[name]').forEach(function (el) { if (el.type !== 'file') d[el.getAttribute('name')] = el.value; });
+      form.querySelectorAll('[name]').forEach(function (el) { if (el.type !== 'file' && el.type !== 'checkbox') d[el.getAttribute('name')] = el.value; });
+      d.consent = !!form.querySelector('[name=consent]').checked;
+      if (!d.consent) { regMsg('error', 'Please read and accept the Privacy Notice and Consent Form before submitting.'); return; }
       var regRe1 = /^UA\/pg20\d{2}\/\d{6}$/;
       var regRe2 = /^\d{2}\/\d{3}[A-Z]{3,4}\/\d{3,4}$/;
       var regRe3 = /^(PHD|MSC|MPHIL)\/[A-Z]{2,6}\/\d{5,10}$/i, regRe4 = /^\d{9,10}$/;
@@ -6321,30 +6332,12 @@ function linkify(t) {
         return;
       }
       regMsg('', '');
-      var btn = document.getElementById('reg-submit');
-      btn.disabled = true;
-      btn.innerHTML = '<span class="spinner"></span> Preparing…';
-      readFileInput(form.querySelector('[name=passportPhoto]')).then(function (file) {
-        var lf = form.querySelector('[name=admissionLetter]'), lfile = lf && lf.files[0];
-        if (!lfile) return [file, null];
-        if (lfile.size > 3 * 1024 * 1024) throw new Error('The admission letter must be under 3 MB.');
-        if (lfile.type !== 'application/pdf' && !/\.pdf$/i.test(lfile.name || '')) throw new Error('The admission letter must be a PDF file.');
-        return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res([file, { name: lfile.name, mimeType: 'application/pdf', dataUrl: String(r.result).replace(/^data:[^,]*,/, 'data:application/pdf;base64,') }]); }; r.onerror = function () { rej(new Error('Could not read the admission letter.')); }; r.readAsDataURL(lfile); });
-      }).then(function (pair) {
-        var file = pair[0]; d.passportPhoto = file; if (pair[1]) d.admissionLetter = pair[1];
-        pendingPayload = d;
-        showReview(d, file);
-        document.getElementById('reg-form-card').style.display = 'none';
-        document.getElementById('reg-review-card').style.display = '';
-        tsMount_('ts-reg');
-        btn.disabled = false;
-        btn.textContent = 'Review Details';
-        window.scrollTo(0, 0);
-      }).catch(function (err) {
-        regMsg('error', err && err.message ? err.message : String(err));
-        btn.disabled = false;
-        btn.textContent = 'Review Details';
-      });
+      pendingPayload = d;
+      showReview(d);
+      document.getElementById('reg-form-card').style.display = 'none';
+      document.getElementById('reg-review-card').style.display = '';
+      tsMount_('ts-reg');
+      window.scrollTo(0, 0);
     });
 
     /* Cloudflare Turnstile (optional): shown only when the TURNSTILE_SITE_KEY script property is set. */

@@ -480,24 +480,26 @@ const API = {
   },
   api_register(payload) {
     if (!payload || !payload.regNumber) throw new Error("Missing form data.");
+    if (payload.consent !== true) throw new Error("Please read and accept the Privacy Notice and Consent Form before submitting your registration.");
     const reg = String(payload.regNumber).trim();
     if (DB.users.some((u) => u.regNumber === reg)) throw new Error("Registration number already registered.");
     const nowStr = now();
+    const fullName = [payload.firstName, payload.otherNames, payload.surname].filter(Boolean).join(" ");
     DB.students.push({
       id: nextId("Stu"), regNumber: reg,
       surname: payload.surname || "", firstName: payload.firstName || "", otherNames: payload.otherNames || "",
       gender: payload.gender || "", phoneNumber: payload.phoneNumber || "", email: payload.email || "",
       faculty: payload.faculty || "Faculty of Physical Sciences", department: payload.department || "Physics",
       programme: payload.programme || "MSc", specialisation: payload.specialisation || "",
-      passportFileId: "local", passportUrl: (payload.passportPhoto && payload.passportPhoto.dataUrl) || "",
+      passportFileId: "", passportUrl: "",
       mainSupervisorId: "", coSupervisorId: "", coSupervisor2Id: "", currentStage: START_STAGE,
       yearOfAdmission: new Date().getFullYear(), createdAt: nowStr, updatedAt: nowStr,
     });
     DB.users.push({
       id: nextId("Usr"), regNumber: reg, email: payload.email || "", role: "Student",
-      fullName: (payload.firstName || "") + " " + (payload.surname || ""), firstLogin: true, active: true, status: "Pending", createdAt: nowStr,
+      fullName: fullName || reg, firstLogin: true, active: true, status: "Pending", createdAt: nowStr,
     });
-    return { ok: true, message: "Registration submitted. Awaiting PG Coordinator approval." };
+    return { ok: true, message: "Registration submitted. Awaiting PG Coordinator approval. Please submit your signed Privacy Notice & Consent Form physically to the PG Coordinator." };
   },
   api_updateProfilePhoto(token, filePayload) {
     const user = requireUser(token);
@@ -1342,24 +1344,26 @@ window.__PG_MOCK_API__ = (function () {
     },
     api_register: function (payload) {
       if (!payload || !payload.regNumber) throw new Error('Missing form data.');
+      if (payload.consent !== true) throw new Error('Please read and accept the Privacy Notice and Consent Form before submitting your registration.');
       var reg = String(payload.regNumber).trim();
       if (find(DB.users, function (u) { return u.regNumber === reg; })) throw new Error('Registration number already registered.');
       var nowStr = now();
+      var fullName = [payload.firstName, payload.otherNames, payload.surname].filter(Boolean).join(' ');
       DB.students.push({
         id: nextId('Stu'), regNumber: reg,
         surname: payload.surname || '', firstName: payload.firstName || '', otherNames: payload.otherNames || '',
         gender: payload.gender || '', phoneNumber: payload.phoneNumber || '', email: payload.email || '',
         faculty: payload.faculty || 'Faculty of Physical Sciences', department: payload.department || 'Physics',
         programme: payload.programme || 'MSc', specialisation: payload.specialisation || '',
-        passportFileId: 'local', passportUrl: (payload.passportPhoto && payload.passportPhoto.dataUrl) || '',
+        passportFileId: '', passportUrl: '',
         mainSupervisorId: '', coSupervisorId: '', coSupervisor2Id: '', currentStage: START_STAGE,
         yearOfAdmission: new Date().getFullYear(), createdAt: nowStr, updatedAt: nowStr
       });
       DB.users.push({
         id: nextId('Usr'), regNumber: reg, email: payload.email || '', role: 'Student',
-        fullName: (payload.firstName || '') + ' ' + (payload.surname || ''), firstLogin: true, active: true, status: 'Pending', createdAt: nowStr
+        fullName: fullName || reg, firstLogin: true, active: true, status: 'Pending', createdAt: nowStr
       });
-      return { ok: true, message: 'Registration submitted. Awaiting PG Coordinator approval.' };
+      return { ok: true, message: 'Registration submitted. Awaiting PG Coordinator approval. Please submit your signed Privacy Notice & Consent Form physically to the PG Coordinator.' };
     },
     api_updateProfilePhoto: function (token, filePayload) {
       var user = requireUser(token);
