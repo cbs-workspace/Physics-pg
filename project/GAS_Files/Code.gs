@@ -9,7 +9,10 @@
  *        SPREADSHEET_ID  = <your Google Sheet id>
  *        DRIVE_FOLDER_ID = <your Drive folder id>
  *        SCHOOL_LOGO_URL, CBS_LOGO_URL, FOOTER_TEXT  (optional branding)
- *   3. Deploy → New deployment → Web app → Execute as: Me → Access: Anyone.
+ *   3. Project Settings → Scopes: keep the oauthScopes from appsscript.json, including
+ *      script.external_request (UrlFetchApp: Drive API, large uploads). Re-authorize if
+ *      Google shows a partial-consent screen and that scope is not ticked.
+ *   4. Deploy → Manage deployments → Edit → Version: New version → Deploy (never create a new deployment).
  */
 
 /* =========================== 1. CONFIG =========================== */
@@ -208,7 +211,7 @@ var DOCUMENT_CHECKLISTS = {
   passport: ['Recent photograph', 'Face and shoulders visible', 'Plain background'],
   admission: ['Letter is legible', 'Student name and registration number are shown', 'Issued by the University of Abuja'],
   'research-proposal': ['Formatting meets the SFRRP template', 'References complete and consistent (APA 6th)', 'Similarity / plagiarism within allowed limit', 'Supervisor endorsement attached'],
-  'defence-form': ['Signed by the Main Supervisor', 'Signed by the Co-Supervisor where applicable', 'Registration number and title are shown'],
+  'defence-form': ['Signed by the Main Supervisor', 'Signed by the Co-supervisor(s) where applicable', 'Registration number and title are shown'],
   'defence-slides': ['Official PowerPoint template used', 'Problem, objectives, methodology and timeline are clear', 'References and slide numbers are present'],
   'progress-report': ['Formatting meets the SFRRP template', 'Progress against objectives is clear', 'References complete and consistent (APA 6th)', 'Supervisor endorsement attached'],
   'progress-slides': ['Official PowerPoint template used', 'Progress and results to date are clear', 'References and slide numbers are present'],
@@ -587,7 +590,7 @@ function notifyStaffLogin_(email, name, id, role, pw) {
     '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px"><tr><td style="padding:6px 8px;border:1px solid #e2e8e4;background:#f4f7f5;color:#14532d"><strong>Staff ID</strong></td><td style="padding:6px 8px;border:1px solid #e2e8e4">' + escHtml_(id) + '</td></tr>' +
     '<tr><td style="padding:6px 8px;border:1px solid #e2e8e4;background:#f4f7f5;color:#14532d"><strong>One-time password</strong></td><td style="padding:6px 8px;border:1px solid #e2e8e4;font-family:monospace">' + escHtml_(pw) + '</td></tr></table>' +
     '<p style="color:#66756f;font-size:13px;margin-top:12px">You will be asked to choose a new password at first sign-in.</p>';
-  try { return sendPortalMail_({ to: email, subject: 'Portal login created — ' + id, body: text, htmlBody: html, immediate: true }); } catch (e) { Logger.log('notifyStaffLogin_ ' + id + ': ' + e); return false; }
+  try { return sendPortalMail_({ to: email, subject: 'Portal login created — ' + id, body: text, htmlBody: html, immediate: true, securityMail: true }); } catch (e) { Logger.log('notifyStaffLogin_ ' + id + ': ' + e); return false; }
 }
 /** RUN ONCE (optional): accounts that still use the old shared default password (never changed) get a random one-time password by email.
  *  Run with dryRun = true first to see how many accounts would change. */
@@ -1064,22 +1067,63 @@ function mailRecipientCount_(opts) {
   ['to', 'cc', 'bcc'].forEach(function (k) { if (opts && opts[k]) n += String(opts[k]).split(',').filter(function (x) { return String(x).trim(); }).length; });
   return Math.max(1, n);
 }
+/** Emails to an active PG Coordinator or HoD are suppressed for all notifications and broadcasts.
+ *  Only account/security mail (credentials, lockouts, reset codes) opts in with securityMail: true. */
+function oversightEmailSet_() {
+  var blocked = {};
+  try {
+    filterWhere_('Users', function (u) { return (u.role === 'PG_Coordinator' || u.role === 'HoD') && toBool_(u.active); })
+      .forEach(function (u) { var e = String(u.email || '').trim().toLowerCase(); if (EMAIL_RE.test(e)) blocked[e] = 1; });
+  } catch (e) { Logger.log('oversightEmailSet_: ' + e); }
+  return blocked;
+}
+/** Last line of defence: remove role addresses before ANY message reaches MailApp. Returns null when nothing is left. */
+function stripOversightRecipients_(opts) {
+  if (!opts || opts.securityMail) return opts;
+  var blocked = oversightEmailSet_(), fields = { to: [], cc: [], bcc: [] }, changed = false;
+  ['to', 'cc', 'bcc'].forEach(function (k) {
+    if (!opts[k]) return;
+    var all = String(opts[k]).split(',');
+    for (var i = 0; i < all.length; i++) {
+      var a = String(all[i]).trim(); if (!a) continue;
+      if (blocked[a.toLowerCase()]) { changed = true; Logger.log('Suppressed role email (' + k + '): ' + a + ' — ' + (opts.subject || '')); }
+      else fields[k].push(a);
+    }
+  });
+  if (!changed) return opts;
+  var out = { to: fields.to.join(','), cc: fields.cc.join(','), bcc: fields.bcc.join(',') };
+  if (!out.to) {
+    if (out.cc) { var c = out.cc.split(','); out.to = c.shift(); out.cc = c.join(','); }
+    else if (out.bcc) { var b = out.bcc.split(','); out.to = b.shift(); out.bcc = b.join(','); }
+  }
+  ['subject', 'body', 'htmlBody', 'attachments', 'name', 'replyTo', 'from', 'noLoginLink', 'contactEmail', 'contactLabel', 'immediate'].forEach(function (k) {
+    if (opts[k] !== undefined) out[k] = opts[k];
+  });
+  return out.to ? out : null;
+}
 /** Sends one announcement-style message to many people as BCC batches of 50, right now (never queued) and never past the daily quota.
+ *  The visible To is the first recipient (no coordinator copy): every address in the list spends exactly one quota unit.
  *  Returns how many recipients were really handed to MailApp. Call it AFTER the script lock is released (see finishBulkMail_). */
 function sendBcc_(list, subject, body, replyTo) {
+  var blocked = oversightEmailSet_(), clean = [], seen = {};
+  (list || []).forEach(function (a) {
+    a = String(a || '').trim().toLowerCase();
+    if (!a || blocked[a] || seen[a]) return;
+    seen[a] = 1; clean.push(a);
+  });
   var sent = 0, quota = Infinity;
   try { quota = MailApp.getRemainingDailyQuota(); } catch (qe) {}
-  for (var i = 0; i < list.length; i += 50) {
-    var chunk = list.slice(i, i + 50);
-    var room = quota - 1;                                   // 1 address (the To) is spent on the coordinator copy
-    if (room < 1) { Logger.log('Mail quota exhausted; ' + (list.length - i) + ' recipient(s) not emailed: ' + subject); break; }
-    if (room < chunk.length) chunk = chunk.slice(0, room);
+  for (var i = 0; i < clean.length; i += 50) {
+    var chunk = clean.slice(i, i + 50);
+    if (quota < chunk.length) { Logger.log('Mail quota exhausted; ' + (clean.length - i) + ' recipient(s) not emailed: ' + subject); break; }
+    if (quota < chunk.length) chunk = chunk.slice(0, quota);
+    if (!chunk.length) break;
+    var o = { to: chunk[0], subject: subject, body: body };
+    if (chunk.length > 1) o.bcc = chunk.slice(1).join(',');
+    if (replyTo) o.replyTo = replyTo;
     try {
-      var o = { to: coordinatorEmail_(), bcc: chunk.join(','), subject: subject, body: body };
-      if (replyTo) o.replyTo = replyTo;
-      if (sendPortalMailNow_(o)) { sent += chunk.length; quota -= chunk.length + 1; } else break;
+      if (sendPortalMailNow_(o)) { sent += chunk.length; quota -= chunk.length; } else break;
     } catch (e) { Logger.log('bulk mail: ' + e); }
-    if (chunk.length < list.slice(i, i + 50).length) break;
   }
   return sent;
 }
@@ -1097,8 +1141,8 @@ function flushMailQueue_() {
   q.forEach(function (o) { try { if (!sendPortalMailNow_(o)) Logger.log('queued mail to ' + o.to + ' was not sent: ' + o.subject); } catch (e) { Logger.log('queued mail to ' + o.to + ' failed: ' + e); } });
 }
 function sendPortalMailNow_(opts) {
-  opts = opts || {};
-  if (!opts.to) return false;
+  opts = stripOversightRecipients_(opts || {});
+  if (!opts || !opts.to) return false;
   try { if (MailApp.getRemainingDailyQuota() < mailRecipientCount_(opts)) { Logger.log('Mail quota exhausted; not sent: ' + opts.subject); return false; } } catch (qe) {}   // the daily quota counts every to/cc/bcc address, not every message
   var text = String(opts.body || '');
   if (!opts.noLoginLink && text.indexOf(PORTAL_LOGIN_URL_) === -1) text += '\n\nPortal login: ' + PORTAL_LOGIN_URL_;   // every email carries the one official address, except those flagged noLoginLink
@@ -1123,7 +1167,13 @@ function sendPortalMailNow_(opts) {
 /** Roles that may be assigned as a student's Main / Co-supervisor and then act as one. A staff member can also hold
  *  HoD, PG Coordinator or Submission Inspector, so all four remain eligible to supervise. */
 var SUPERVISOR_ROLES_ = ['Staff', 'PG_Coordinator', 'HoD', 'Submission_Inspector'];
-var SUPERVISOR_ROLE_LABELS_ = ['Main Supervisor', 'Co-Supervisor', 'Second Co-supervisor'];
+var SUPERVISOR_ROLE_LABELS_ = ['Main Supervisor', 'Co-supervisor', 'Co-supervisor II'];   // generic fallback; use supRoleLabel_(stu, slot) wherever the student is known
+/** Slot 0 = Main, 1 = first co-supervisor, 2 = second co-supervisor (PhD only). PhD students have "Co-supervisor I" and "Co-supervisor II"; everyone else just "Co-supervisor". */
+function supRoleLabel_(stu, slot) {
+  if (slot === 0) return 'Main Supervisor';
+  if (slot === 1) return (stu && isPhd_(stu.programme)) ? 'Co-supervisor I' : 'Co-supervisor';
+  return 'Co-supervisor II';
+}
 function canSupervise_(user) { return !!user && SUPERVISOR_ROLES_.indexOf(user.role) !== -1; }
 /** Roles whose supervision is limited to students actually assigned to them; Coordinator and HoD keep their own oversight views. */
 function assignedSupervisor_(user) { return !!user && (user.role === 'Staff' || user.role === 'Submission_Inspector'); }
@@ -1136,9 +1186,9 @@ function supervisorIdsFor_(stu) {
 }
 function supervisorRoleFor_(stu, staffId) {
   if (!stu || !staffId) return '';
-  if (String(stu.mainSupervisorId) === String(staffId)) return SUPERVISOR_ROLE_LABELS_[0];
-  if (String(stu.coSupervisorId) === String(staffId)) return SUPERVISOR_ROLE_LABELS_[1];
-  if (String(co2IdFor_(stu)) === String(staffId)) return SUPERVISOR_ROLE_LABELS_[2];
+  if (String(stu.mainSupervisorId) === String(staffId)) return supRoleLabel_(stu, 0);
+  if (String(stu.coSupervisorId) === String(staffId)) return supRoleLabel_(stu, 1);
+  if (String(co2IdFor_(stu)) === String(staffId)) return supRoleLabel_(stu, 2);
   return '';
 }
 /** True when the login supervises at least one student (always true for plain Staff, so their dashboard never disappears). */
@@ -1176,7 +1226,7 @@ function notifyLockout_(key) {
     var u = findUserByReg_(key);
     if (!u || !EMAIL_RE.test(String(u.email || ''))) return;
     var mins = Math.round(CFG.LOGIN_LOCKOUT_SECONDS / 60);
-    sendPortalMail_({ to: u.email, subject: 'Sign-in attempts locked — ' + u.regNumber,
+    sendPortalMail_({ to: u.email, subject: 'Sign-in attempts locked — ' + u.regNumber, securityMail: true,
       body: 'There were ' + CFG.LOGIN_MAX_FAILURES + ' failed sign-in attempts on your portal account. It is locked for ' + mins + ' minutes. If this was not you, no action is needed. To unlock now, use "Forgot password" on the sign-in page and enter the emailed code.',
       htmlBody: '<p style="margin:0 0 12px">There were ' + CFG.LOGIN_MAX_FAILURES + ' failed sign-in attempts on your portal account. It is locked for ' + mins + ' minutes.</p><p style="margin:0;color:#66756f;font-size:13px">If this was not you, no action is needed. To unlock now, use <strong>Forgot password</strong> on the sign-in page and enter the emailed code.</p>' });
   } catch (e) { Logger.log('notifyLockout_: ' + e); }
@@ -1972,11 +2022,8 @@ function notifyRegistrationReceived_(p) {
     '</table><p style="color:#66756f;font-size:13px;margin-top:12px">You will receive another email once your registration has been reviewed. You can also check your status on the Register page at any time.</p>';
   // Sent to the student alone (no BCC, no portal link): BCC'ing a third party and links to a free-hosting domain both raise the spam score.
   sendPortalMail_({ to: p.email, subject: 'Registration received — ' + p.regNumber, body: text, htmlBody: html, noLoginLink: true });
-  var coord = coordinatorEmail_();
-  if (coord && String(coord).toLowerCase() !== String(p.email).toLowerCase()) {
-    sendPortalMail_({ to: coord, subject: 'New registration awaiting approval — ' + p.regNumber,
-      body: 'A new student registration (' + p.regNumber + ', ' + p.firstName + ' ' + p.surname + ', ' + p.programme + ') is awaiting your approval on the portal.' });
-  }
+  noteOversight_('New registration awaiting approval — ' + p.regNumber,
+    p.firstName + ' ' + p.surname + ' (' + p.regNumber + ', ' + p.programme + ') is awaiting approval on the Coordinator dashboard.');
 }
 
 /** Branded approve/reject decision email to the student. */
@@ -2001,7 +2048,7 @@ function notifyRegistrationDecision_(target, status, reason, tempPassword) {
       return '<tr><td style="padding:6px 8px;border:1px solid #e2e8e4;background:#f4f7f5;color:#14532d;white-space:nowrap"><strong>' + escHtml_(r[0]) + '</strong></td><td style="padding:6px 8px;border:1px solid #e2e8e4' + (approved && i === 1 ? ';font-family:monospace' : '') + '">' + escHtml_(r[1]) + '</td></tr>';
     }).join('') + '</table>' +
     '<p style="color:#66756f;font-size:13px;margin-top:12px">' + (approved ? 'You will be asked to choose a new password at your first sign-in.' : 'For clarification, contact the PG Coordinator at ' + escHtml_(mailEnquiriesAddress_()) + '.') + '</p>';
-  return sendPortalMail_({ to: target.email, subject: head + ' — ' + target.regNumber + ' (' + CFG.APP_NAME + ')', body: text, htmlBody: html, immediate: approved });
+  return sendPortalMail_({ to: target.email, subject: head + ' — ' + target.regNumber + ' (' + CFG.APP_NAME + ')', body: text, htmlBody: html, immediate: approved, securityMail: true });
 }
 
 /** Branded account-created email (coordinator added a student directly). */
@@ -2023,7 +2070,7 @@ function notifyStudentAccountCreated_(p) {
       return '<tr><td style="padding:6px 8px;border:1px solid #e2e8e4;background:#f4f7f5;color:#14532d;white-space:nowrap"><strong>' + escHtml_(r[0]) + '</strong></td><td style="padding:6px 8px;border:1px solid #e2e8e4' + (i === 2 ? ';font-family:monospace' : '') + '">' + escHtml_(String(r[1] || '—')) + '</td></tr>';
     }).join('') +
     '</table><p style="color:#66756f;font-size:13px;margin-top:12px">For your security you will be asked to choose a new password at first sign-in. Open the portal Login page to sign in.</p>';
-  return sendPortalMail_({ to: p.email, subject: 'Portal account created — ' + p.regNumber + ' (' + CFG.APP_NAME + ')', body: text, htmlBody: html, immediate: true });
+  return sendPortalMail_({ to: p.email, subject: 'Portal account created — ' + p.regNumber + ' (' + CFG.APP_NAME + ')', body: text, htmlBody: html, immediate: true, securityMail: true });
 }
 
 /**
@@ -2706,7 +2753,7 @@ function api_removeStaff_locked_(token, staffId) {
     return String(s.mainSupervisorId) === String(staffId) || String(s.coSupervisorId) === String(staffId) || String(s.coSupervisor2Id) === String(staffId);
   });
   affected.forEach(function (s) {
-    [['mainSupervisorId', SUP_ROLES_[0]], ['coSupervisorId', SUP_ROLES_[1]], ['coSupervisor2Id', SUP_ROLES_[2]]].forEach(function (rl) { if (String(s[rl[0]]) === String(staffId)) supHistoryAdd_(s.regNumber, rl[1], staffId, staff.fullName, '', '', 'Supervisor record removed from the portal', user.fullName); });
+    [['mainSupervisorId', supRoleLabel_(s, 0)], ['coSupervisorId', supRoleLabel_(s, 1)], ['coSupervisor2Id', supRoleLabel_(s, 2)]].forEach(function (rl) { if (String(s[rl[0]]) === String(staffId)) supHistoryAdd_(s.regNumber, rl[1], staffId, staff.fullName, '', '', 'Supervisor record removed from the portal', user.fullName); });
     updateRow_('Students', s.id, {
       mainSupervisorId: String(s.mainSupervisorId) === String(staffId) ? '' : s.mainSupervisorId,
       coSupervisorId: String(s.coSupervisorId) === String(staffId) ? '' : s.coSupervisorId,
@@ -3257,8 +3304,8 @@ function api_assignSupervisors_locked_(token, regNumber, mainSupervisorId, coSup
   if (!student) throw new Error('Student not found.');
   if (mainSupervisorId && !findById_('Staff', mainSupervisorId)) throw new Error('Main supervisor not found in Staff list.');
   if (coSupervisorId && !findById_('Staff', coSupervisorId)) throw new Error('Co-supervisor not found in Staff list.');
-  if (secondCoSupervisorId && !isPhd_(student.programme)) throw new Error('A second co-supervisor can only be assigned to a PhD student.');
-  if (secondCoSupervisorId && !findById_('Staff', secondCoSupervisorId)) throw new Error('Second co-supervisor not found in Staff list.');
+  if (secondCoSupervisorId && !isPhd_(student.programme)) throw new Error('Co-supervisor II can only be assigned to a PhD student.');
+  if (secondCoSupervisorId && !findById_('Staff', secondCoSupervisorId)) throw new Error('Co-supervisor II not found in Staff list.');
   var ids = [mainSupervisorId || '', coSupervisorId || '', secondCoSupervisorId || ''].filter(Boolean);
   for (var i = 0; i < ids.length; i++) for (var j = i + 1; j < ids.length; j++) {
     if (String(ids[i]) === String(ids[j])) throw new Error('Each supervisor role must be a different person.');
@@ -3266,7 +3313,7 @@ function api_assignSupervisors_locked_(token, regNumber, mainSupervisorId, coSup
   var co2 = isPhd_(student.programme) ? (secondCoSupervisorId || '') : '';
   var patch = { mainSupervisorId: mainSupervisorId || '', coSupervisorId: coSupervisorId || '', coSupervisor2Id: co2, updatedAt: nowIso_() };
   var oldIds = supervisorIdsFor_(student);
-  var supChanges = [[SUP_ROLES_[0], student.mainSupervisorId, mainSupervisorId || ''], [SUP_ROLES_[1], student.coSupervisorId, coSupervisorId || ''], [SUP_ROLES_[2], co2IdFor_(student), co2]]
+  var supChanges = [[supRoleLabel_(student, 0), student.mainSupervisorId, mainSupervisorId || ''], [supRoleLabel_(student, 1), student.coSupervisorId, coSupervisorId || ''], [supRoleLabel_(student, 2), co2IdFor_(student), co2]]
     .filter(function (c) { return String(c[1] || '') !== String(c[2] || ''); });
   reason = String(reason || '').trim().slice(0, 300);
   if (!reason && BULK_QUIET_) reason = 'Bulk assignment';
@@ -3277,8 +3324,8 @@ function api_assignSupervisors_locked_(token, regNumber, mainSupervisorId, coSup
   var mainName = mainSupervisorId ? (findById_('Staff', mainSupervisorId) || {}).fullName || '' : 'None';
   var coName = coSupervisorId ? (findById_('Staff', coSupervisorId) || {}).fullName || '' : 'None';
   var co2Name = co2 ? (findById_('Staff', co2) || {}).fullName || '' : 'None';
-  logAudit_(user.id, user.regNumber, 'ASSIGN_SUPERVISORS', regNumber, 'Main: ' + mainName + ', Co: ' + coName + ', Second Co: ' + co2Name);
-  notifyStudent_(regNumber, 'Supervisors assigned', 'Main supervisor: ' + supLabel_(mainSupervisorId) + '\nCo-supervisor: ' + supLabel_(coSupervisorId) + (co2 ? '\nSecond co-supervisor (PhD): ' + supLabel_(co2) : ''));
+  logAudit_(user.id, user.regNumber, 'ASSIGN_SUPERVISORS', regNumber, 'Main: ' + mainName + ', ' + supRoleLabel_(student, 1) + ': ' + coName + ', ' + supRoleLabel_(student, 2) + ': ' + co2Name);
+  notifyStudent_(regNumber, 'Supervisors assigned', 'Main supervisor: ' + supLabel_(mainSupervisorId) + '\n' + supRoleLabel_(student, 1) + ': ' + supLabel_(coSupervisorId) + (co2 ? '\n' + supRoleLabel_(student, 2) + ' (PhD): ' + supLabel_(co2) : ''));
   notifySupervisors_(student, student.mainSupervisorId, student.coSupervisorId, student.coSupervisor2Id, mainSupervisorId, coSupervisorId, co2);
   try { var fresh = findById_('Students', student.id); intentsResyncSupervisors_(fresh, user); } catch (e) { Logger.log('intent resync: ' + e); }
   return { ok: true, _syncReg: String(regNumber), _oldEmails: supervisorEmails_(oldIds) };
@@ -3320,7 +3367,7 @@ function api_bulkUpdateStage_l(token, regs, stage) {
 }
 function api_bulkUpdateStage() { return L_(api_bulkUpdateStage_l, arguments); }
 /** Assigns the chosen supervisor(s) to many students. A blank choice keeps each student's existing supervisor in that role.
- *  The second co-supervisor is PhD-only: non-PhD students are skipped for that slot with a warning. */
+ *  Co-supervisor II is PhD-only: non-PhD students are skipped for that slot with a warning. */
 function api_bulkAssignSupervisors_l(token, regs, mainId, coId, secondCoSupervisorId) {
   var user = requireUser_(token); assertRole_(user, ['PG_Coordinator', 'HoD'], 'Only the PG Coordinator or HoD can assign supervisors.');
   regs = (regs || []).map(String).slice(0, 100);
@@ -3335,14 +3382,16 @@ function api_bulkAssignSupervisors_l(token, regs, mainId, coId, secondCoSupervis
         var stu = studentByReg_(r);
         if (!stu) throw new Error('Student not found.');
         var phd = isPhd_(stu.programme);
-        if (secondCoSupervisorId && !phd) warnings.push({ regNumber: r, error: 'Second co-supervisor is PhD-only; skipped for ' + (stu.programme || 'this programme') + '.' });
+        if (secondCoSupervisorId && !phd) warnings.push({ regNumber: r, error: 'Co-supervisor II is PhD-only; skipped for ' + (stu.programme || 'this programme') + '.' });
         var res = api_assignSupervisors_locked_(token, r, mainId || stu.mainSupervisorId || '', coId || stu.coSupervisorId || '', phd ? secondCoSupervisorId || '' : '');
         ok.push(r); sync.push({ reg: res._syncReg, old: res._oldEmails }); names[r] = fullNameOf_(stu);
         if (phd && secondCoSupervisorId) co2Regs.push(r);
       } catch (e) { failed.push({ regNumber: r, error: String((e && e.message) || e) }); }
     });
   } finally { BULK_QUIET_ = false; }
-  [[mainId, SUPERVISOR_ROLE_LABELS_[0], ok], [coId, SUPERVISOR_ROLE_LABELS_[1], ok], [secondCoSupervisorId, SUPERVISOR_ROLE_LABELS_[2], co2Regs]].forEach(function (p) {
+  var allPhd = ok.length > 0 && ok.every(function (r) { var st0 = studentByReg_(r && r.regNumber ? r.regNumber : r); return !!st0 && isPhd_(st0.programme); });
+  var coBulkLabel = allPhd ? 'Co-supervisor I' : 'Co-supervisor';
+  [[mainId, SUPERVISOR_ROLE_LABELS_[0], ok], [coId, coBulkLabel, ok], [secondCoSupervisorId, SUPERVISOR_ROLE_LABELS_[2], co2Regs]].forEach(function (p) {
     if (!p[0] || !p[2].length) return;
     var st = findById_('Staff', p[0]), su = staffUserFor_(p[0]);
     if (su) addNote_(su.regNumber, 'Assigned as ' + p[1] + ' to ' + p[2].length + ' student(s).');
@@ -3556,19 +3605,10 @@ function api_updateSubmissionStatus_locked_(token, submissionId, newStatus, comm
   }
   return { ok: true };
 }
-/** Tell the PG Coordinator and HoD when a submission is approved / rejected / etc. */
+/** Bell only: tell the PG Coordinator and HoD when a submission is approved / rejected / etc. */
 function notifyOversight_(sub, status, comments, actor) {
-  filterWhere_('Users', function (u) { return (u.role === 'PG_Coordinator' || u.role === 'HoD') && toBool_(u.active) && String(u.id) !== String(actor.id); })
-    .forEach(function (u) { addNote_(u.regNumber, sub.type + ' (' + sub.regNumber + ') ' + status + ' by ' + actor.fullName); });
-  var to = {};
-  filterWhere_('Users', function (u) { return (u.role === 'PG_Coordinator' || u.role === 'HoD') && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')) && String(u.id) !== String(actor.id); })
-    .forEach(function (u) { to[String(u.email).toLowerCase()] = 1; });
-  var stu = studentByReg_(sub.regNumber);
-  var who = (stu ? fullNameOf_(stu) + ' ' : '') + '(' + sub.regNumber + ')';
-  Object.keys(to).forEach(function (addr) {
-    sendPortalMail_({ to: addr, subject: 'Submission ' + status + ': ' + sub.type + ' — ' + sub.regNumber,
-      body: actor.fullName + ' (' + actor.role + ') set "' + sub.type + '" by ' + who + ' to ' + status + '.\nComments: ' + (comments || 'None') });
-  });
+  noteOversight_('Submission ' + status + ': ' + sub.type + ' — ' + sub.regNumber,
+    actor.fullName + ' (' + actor.role + ') set "' + sub.type + '" by ' + sub.regNumber + ' to ' + status + '. Comments: ' + (comments || 'None'), actor.id);
 }
 function api_updateSubmissionStatus() { var a = arguments; return withScriptLock_(function () { return api_updateSubmissionStatus_locked_.apply(null, a); }, 30000); }
 
@@ -3611,12 +3651,17 @@ function api_requestTitleChange_l(token, newTitle, reason) {
   return { id: r.id };
 }
 function api_requestTitleChange() { return L_(api_requestTitleChange_l, arguments); }
-/** Bell + email for every active PG Coordinator (falls back to the enquiries address). */
+/** Portal-bell notes for role users. Notifications to PG Coordinator / HoD are NEVER emailed; account/security
+ *  messages are the only exception and must opt in with securityMail: true. */
+function noteRoleUsers_(roles, subject, text, exceptId) {
+  filterWhere_('Users', function (u) {
+    return roles.indexOf(u.role) !== -1 && toBool_(u.active) && String(u.status) === 'Approved' && String(u.id) !== String(exceptId || '');
+  }).forEach(function (u) { addNote_(u.regNumber, subject + ': ' + String(text).slice(0, 280)); });
+}
+function noteOversight_(subject, text, exceptId) { noteRoleUsers_(['PG_Coordinator', 'HoD'], subject, text, exceptId); }
+/** Bell only for every active, approved PG Coordinator. mailBody is ignored: role email is off. */
 function notifyCoordinators_(subject, note, mailBody) {
-  var cs = filterWhere_('Users', function (u) { return u.role === 'PG_Coordinator' && toBool_(u.active) && String(u.status) === 'Approved'; }), to = {};
-  cs.forEach(function (u) { addNote_(u.regNumber, note); if (EMAIL_RE.test(String(u.email || ''))) to[String(u.email).toLowerCase()] = 1; });
-  if (!Object.keys(to).length) to[coordinatorEmail_()] = 1;
-  Object.keys(to).forEach(function (a) { try { sendPortalMail_({ to: a, subject: subject, body: mailBody }); } catch (e) { Logger.log('notifyCoordinators_: ' + e); } });
+  noteRoleUsers_(['PG_Coordinator'], subject, note);
 }
 
 /* ---- self-service email change (all roles; the new address must confirm with a code) ---- */
@@ -3632,7 +3677,7 @@ function api_requestEmailChange(token, newEmail) {
   cache.put('emcn_' + user.id, String(n + 1), 3600);
   var code = String(Math.floor(100000 + Math.random() * 900000));
   cache.put('emc_' + user.id, JSON.stringify({ h: hashCode_(code + ':' + user.id), email: em }), 1800); cache.remove('emca_' + user.id);
-  sendPortalMail_({ to: em, subject: 'Confirm your new email address', body: 'Your confirmation code is ' + code + '. It expires in 30 minutes. If you did not request this change, ignore this email.' });
+  sendPortalMail_({ to: em, subject: 'Confirm your new email address', securityMail: true, body: 'Your confirmation code is ' + code + '. It expires in 30 minutes. If you did not request this change, ignore this email.' });
   return { message: 'A 6-digit code was sent to ' + em + '. Enter it to confirm the change.' };
 }
 function api_confirmEmailChange(token, code) {
@@ -4101,8 +4146,10 @@ function api_confirmThesisTitle_l(token, regNumber) {
 function api_confirmThesisTitle() { return L_(api_confirmThesisTitle_l, arguments); }
 
 /** PG Coordinator enters or edits a student's thesis/dissertation title directly (any stage, confirmed or not).
- *  The title goes through the same formatting as every other title (toTitleText_). confirmNow = true marks it Confirmed;
- *  otherwise a title that was already Confirmed stays Confirmed and any other stays Pending. */
+ *  The title goes through the same formatting as every other title (toTitleText_) and is recorded exactly as a normal
+ *  Title Approval: submitted by the student and approved by every assigned supervisor, title Confirmed and locked until
+ *  the thesis stage. Only the audit log keeps the true actor (the PG Coordinator). confirmNow is ignored (kept so older
+ *  pages that still send it keep working). */
 function api_setThesisTitleByCoordinator_l(token, regNumber, title, confirmNow) {
   var user = requireUser_(token);
   assertRole_(user, ['PG_Coordinator'], 'Only the PG Coordinator can enter or edit a student’s title.');
@@ -4113,22 +4160,43 @@ function api_setThesisTitleByCoordinator_l(token, regNumber, title, confirmNow) 
   if (t.length > 400) throw new Error('The title must be 400 characters or fewer.');
   var oldT = String(stu.thesisTitle || '').trim();
   var wasConfirmed = titleState_(stu).status === 'Confirmed';
-  if (t === oldT && (!confirmNow || wasConfirmed)) throw new Error('That is the same as the current title.');
-  var now = nowIso_(), confirmed = !!confirmNow || (wasConfirmed && !!oldT);
-  var patch = { thesisTitle: t, titleUpdatedAt: now };
-  if (confirmed) { patch.titleStatus = 'Confirmed'; patch.titleConfirmedBy = user.fullName; patch.titleConfirmedAt = now; }
-  else { patch.titleStatus = 'Pending'; patch.titleConfirmedBy = ''; patch.titleConfirmedAt = ''; }
-  updateRow_('Students', stu.id, patch);
-  // keep any Title Approval request in step with the record
-  try {
-    readTable_('PresentationIntents').forEach(function (r) {
-      if (String(r.regNumber) === String(stu.regNumber) && r.kind === 'Title Approval' && String(r.title || '').trim() === oldT && oldT) updateRow_('PresentationIntents', r.id, { title: t });
-    });
-  } catch (e) { Logger.log('title intent sync: ' + e); }
-  logAudit_(user.id, user.regNumber, oldT ? 'COORD_EDIT_THESIS_TITLE' : 'COORD_ENTER_THESIS_TITLE', stu.regNumber, ((oldT ? oldT + ' -> ' : '') + t).slice(0, 220));
-  notifyStudent_(stu.regNumber, oldT ? 'Thesis title updated' : 'Thesis title entered',
-    user.fullName + ' ' + (oldT ? 'updated' : 'entered') + ' your thesis/dissertation title:\n' + t + (confirmed ? '\nIt is confirmed and locked until the thesis stage.' : '\nIt is awaiting confirmation.'));
-  return { ok: true, title: t, status: confirmed ? 'Confirmed' : 'Pending' };
+  if (t === oldT && wasConfirmed) throw new Error('That is the same as the current title.');
+  if (!stu.mainSupervisorId || !findById_('Staff', stu.mainSupervisorId)) throw new Error('Assign a Main Supervisor to this student first, so the supervisor approval can be recorded.');
+  var nameOf = function (id) { var s = id && findById_('Staff', id); return s ? String(s.fullName || '') : ''; };
+  var mainId = String(stu.mainSupervisorId), coId = String(stu.coSupervisorId || ''), co2Id = co2IdFor_(stu);
+  if (coId && !findById_('Staff', coId)) coId = '';
+  if (co2Id && !findById_('Staff', co2Id)) co2Id = '';
+  var now = nowIso_();
+  var supNames = [nameOf(mainId), coId ? nameOf(coId) : '', co2Id ? nameOf(co2Id) : ''].filter(Boolean).join(' & ');
+  // the student's record
+  updateRow_('Students', stu.id, { thesisTitle: t, titleStatus: 'Confirmed', titleConfirmedBy: supNames ? 'Supervisors: ' + supNames : 'Supervisors', titleConfirmedAt: now, titleUpdatedAt: now });
+  // the Title Approval record: student submitted, each assigned supervisor approved
+  var entries = [{ at: now, by: fullNameOf_(stu), role: 'Student', action: 'Submitted', note: 'Title Approval' },
+    { at: now, by: nameOf(mainId), role: supRoleLabel_(stu, 0), action: 'Approved', note: '' }];
+  if (coId) entries.push({ at: now, by: nameOf(coId), role: supRoleLabel_(stu, 1), action: 'Approved', note: '' });
+  if (co2Id) entries.push({ at: now, by: nameOf(co2Id), role: supRoleLabel_(stu, 2), action: 'Approved', note: '' });
+  var fields = {
+    regNumber: stu.regNumber, kind: 'Title Approval', title: t, preferredMonth: '', note: '', status: 'Approved',
+    mainStatus: 'Approved', mainBy: nameOf(mainId), mainAt: now, mainNote: '',
+    coStatus: coId ? 'Approved' : 'Not Required', coBy: coId ? nameOf(coId) : '', coAt: coId ? now : '', coNote: '',
+    co2Status: co2Id ? 'Approved' : 'Not Required', co2By: co2Id ? nameOf(co2Id) : '', co2At: co2Id ? now : '', co2Note: '',
+    coordinatorStatus: 'Not Required', coordinatorBy: '', coordinatorAt: '', coordinatorNote: '', stageApplied: '', updatedAt: now
+  };
+  var open = findWhere_('PresentationIntents', function (x) { return String(x.regNumber) === String(stu.regNumber) && x.kind === 'Title Approval' && PRESENTATION_ACTIVE_STATUSES.indexOf(String(x.status)) > -1; });
+  var rec;
+  if (open) {   // finish the student's own pending request instead of leaving a duplicate
+    fields.history = JSON.stringify(parseHist_(open.history).concat(entries).slice(-20));
+    updateRow_('PresentationIntents', open.id, fields); rec = open;
+  } else {
+    fields.history = JSON.stringify(entries); fields.createdAt = now;
+    rec = appendRow_('PresentationIntents', fields);
+  }
+  var applied = '';
+  try { applied = presentationIntentApplyStage_(stu, 'Title Approval'); } catch (e) { Logger.log('title stage: ' + e); }
+  if (applied) updateRow_('PresentationIntents', rec.id, { stageApplied: applied });
+  logAudit_(user.id, user.regNumber, oldT ? 'COORD_EDIT_THESIS_TITLE' : 'COORD_ENTER_THESIS_TITLE', stu.regNumber, ((oldT ? oldT + ' -> ' : '') + t + ' [recorded as student-submitted, approved by assigned supervisors]').slice(0, 300));
+  notifyStudent_(stu.regNumber, 'Thesis title recorded', 'Your thesis/dissertation title is now recorded:\n' + t + '\nIt is confirmed and locked until the thesis stage.' + (applied ? '\nYour stage is now: ' + applied + '.' : ''));
+  return { ok: true, title: t, status: 'Confirmed', stage: applied };
 }
 function api_setThesisTitleByCoordinator() { return L_(api_setThesisTitleByCoordinator_l, arguments); }
 
@@ -4188,7 +4256,7 @@ function api_getStaffDashboardBase_(token) {
     }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 40),
     students: my.map(function (s) {
       var sid = presentationStaffId_(user);
-      var myRole = supervisorRoleFor_(s, sid) || 'Co-Supervisor';
+      var myRole = supervisorRoleFor_(s, sid) || supRoleLabel_(s, 1);
       var others = supervisorIdsFor_(s).filter(function (id) { return String(id) !== String(sid); });
       return { regNumber: s.regNumber, fullName: fullNameOf_(s), programme: s.programme, specialisation: s.specialisation, currentStage: s.currentStage,
         passportFileId: s.passportFileId || '', email: s.email, phoneNumber: s.phoneNumber, stalled: isStalled_(s),
@@ -4293,7 +4361,7 @@ function verifyTurnstile_(token) {
   return true;
 }
 
-/** Enquiry from the public Contact page — emailed to the PG Coordinator. */
+/** Enquiry from the public Contact page — bell note + audit only, no email to the Coordinator or HoD. */
 function api_publicEnquiry(name, email, message, captchaToken) {
   verifyTurnstile_(captchaToken);
   var n = String(name || '').trim();
@@ -4310,16 +4378,10 @@ function api_publicEnquiry(name, email, message, captchaToken) {
   if (rateLimitHit_('enq_hour', capSetting_('ENQUIRY_HOURLY_MAX', 10), 3600) || dailyCapHit_('enq', capSetting_('ENQUIRY_DAILY_MAX', 30)))
     throw new Error('We are receiving a lot of enquiries right now. Please try again later or email the department directly.');
   cache.put(key, String(count + 1), 3600);
-  sendPortalMail_({
-    to: coordinatorEmail_(),
-    subject: 'Postgraduate Journey Enquiry — ' + n,
-    body: 'Name: ' + n + '\nEmail: ' + em + '\n\n' + msg + '\n\n(Sent from the public portal contact page)',
-    htmlBody: '<h3 style="margin:0 0 8px;color:#14532d">New portal enquiry</h3>' +
-      '<p style="margin:4px 0"><strong>Name:</strong> ' + escHtml_(n) + '</p>' +
-      '<p style="margin:4px 0"><strong>Email:</strong> ' + escHtml_(em) + '</p>' +
-      '<p style="margin:12px 0 0;white-space:pre-wrap">' + escHtml_(msg) + '</p>'
-  });
-  return { ok: true, message: 'Thank you. Your enquiry has been sent to the PG Coordinator.' };
+  var summary = msg.replace(/\s+/g, ' ').trim();
+  noteOversight_('Public website enquiry — ' + n, 'From ' + n + ' (' + em + '): ' + summary.slice(0, 220));
+  try { logAudit_('public', n + ' <' + em + '>', 'PUBLIC_ENQUIRY', em, msg.slice(0, 1000)); } catch (e) { Logger.log('public enquiry audit: ' + e); }
+  return { ok: true, message: 'Thank you. Your enquiry has been received. The PG Coordinator and HoD have been notified in the portal.' };
 }
 
 /* =========================== 15b. EXTRA FEATURES =========================== */
@@ -4380,6 +4442,7 @@ function broadcastList_(audience, programme) {
   readTable_('Users').forEach(function (u) {
     var em = String(u.email || '').trim().toLowerCase();
     if (!EMAIL_RE.test(em) || seen[em] || String(u.status) !== 'Approved' || !toBool_(u.active)) return;
+    if (u.role === 'PG_Coordinator' || u.role === 'HoD') return;   // role notices are portal-bell only
     var isStu = u.role === 'Student';
     if ((isStu && wantStu && stuRegs[u.regNumber]) || (!isStu && wantStaff)) { seen[em] = 1; list.push(em); }
   });
@@ -4733,7 +4796,7 @@ function api_resetStudentPassword_l(token, reg) {
   logAudit_(user.id, user.regNumber, 'RESET_PASSWORD', reg, 'Reset to a new one-time password');
   addNote_(reg, 'Your password was reset by the PG Coordinator. Check your email for the one-time password.');
   try {
-    sent = sendPortalMail_({ immediate: true, to: u.email, subject: 'Password reset — ' + reg, body: 'Dear ' + (u.fullName || 'Student') + ',\n\nYour password was reset by the PG Coordinator.\nOne-time password: ' + pw + '\n\nSign in with it and you will be asked to choose a new password.\n\n' + CFG.APP_NAME,
+    sent = sendPortalMail_({ immediate: true, securityMail: true, to: u.email, subject: 'Password reset — ' + reg, body: 'Dear ' + (u.fullName || 'Student') + ',\n\nYour password was reset by the PG Coordinator.\nOne-time password: ' + pw + '\n\nSign in with it and you will be asked to choose a new password.\n\n' + CFG.APP_NAME,
       htmlBody: '<p style="margin:0 0 12px">Dear <strong>' + escHtml_(u.fullName || 'Student') + '</strong>, your password was reset by the PG Coordinator.</p><p style="margin:0 0 12px">One-time password: <strong style="font-family:monospace">' + escHtml_(pw) + '</strong></p><p style="color:#66756f;font-size:13px">Sign in with it and you will be asked to choose a new password.</p>' });
   } catch (e) { Logger.log('reset mail failed: ' + e); }
   return sent ? { ok: true, emailed: true } : { ok: true, emailed: false, tempPassword: pw };   // only revealed to the Coordinator when the email could not be sent
@@ -4813,14 +4876,32 @@ function api_requestReset(regNumber) {
   var u = findUserByReg_(key);
   if (u && toBool_(u.active) && String(u.status) === 'Approved' && EMAIL_RE.test(String(u.email || ''))) {
     cache.put('rstn_' + key, String(n + 1), 3600);   // only real, deliverable requests use up the hourly allowance
-    var code = genResetCode_(), sent = false;
+    var code = genResetCode_(), sent = false, copied = false;
     cache.put('rst_' + key, hashCode_(code + ':' + key), 1800); cache.remove('rsta_' + key);
     try {
-      sent = sendPortalMail_({ immediate: true, to: u.email, subject: 'Password reset code — ' + u.regNumber,
+      sent = sendPortalMail_({ immediate: true, securityMail: true, to: u.email, subject: 'Password reset code — ' + u.regNumber,
         body: 'Your password reset code is ' + code + '. It expires in 30 minutes. If you did not request this, ignore this email.',
         htmlBody: '<p style="margin:0 0 12px">Your password reset code is:</p><p style="font-size:24px;letter-spacing:4px;font-family:monospace;margin:0 0 12px"><strong>' + escHtml_(code) + '</strong></p><p style="color:#66756f;font-size:13px">It expires in 30 minutes. If you did not request this, ignore this email.</p>' });
     } catch (mailErr) { Logger.log('Reset code email error for ' + u.regNumber + ': ' + (mailErr && mailErr.message ? mailErr.message : mailErr)); }
     if (!sent) Logger.log('Reset code NOT sent for ' + u.regNumber + ' (mail quota exhausted or send error).');   // same reply either way: the answer must not reveal that the account exists
+    /* Students and Staff: copy every request to the PG Coordinator so a missed inbox does not lock the user out.
+       Other roles are not copied — the Coordinator's admin reset right is students-only. */
+    if (['Student', 'Staff'].indexOf(String(u.role)) !== -1) {
+      var myEmail = String(u.email || '').trim().toLowerCase();
+      var coEmails = filterWhere_('Users', function (x) {
+        return x.role === 'PG_Coordinator' && toBool_(x.active) && EMAIL_RE.test(String(x.email || ''));
+      }).map(function (x) { return String(x.email).trim().toLowerCase(); });
+      if (!coEmails.length && EMAIL_RE.test(String(mailEnquiriesAddress_()))) coEmails = [String(mailEnquiriesAddress_()).trim().toLowerCase()];
+      coEmails = coEmails.filter(function (e, i, a) { return a.indexOf(e) === i && e !== myEmail; });
+      if (coEmails.length) {
+        try {
+          copied = sendPortalMail_({ immediate: true, securityMail: true, to: coEmails.join(','), subject: 'Copy: password reset code — ' + u.regNumber,
+            body: 'A password reset was requested for ' + (u.fullName || u.regNumber) + ' (' + u.regNumber + ', ' + (ROLE_NAMES_[u.role] || u.role) + ').\nThe 6-digit code is ' + code + '. It expires in 30 minutes and was also emailed to the account address.\nKeep this confidential: anyone with the code can reset the password. If the user cannot receive email, ask them to contact you.',
+            htmlBody: '<p style="margin:0 0 12px">A password reset was requested for <strong>' + escHtml_(u.fullName || u.regNumber) + '</strong> (' + escHtml_(u.regNumber) + ', ' + escHtml_(ROLE_NAMES_[u.role] || u.role) + ').</p><p style="margin:0 0 12px">The 6-digit code is:</p><p style="font-size:24px;letter-spacing:4px;font-family:monospace;margin:0 0 12px"><strong>' + escHtml_(code) + '</strong></p><p style="color:#66756f;font-size:13px">It expires in 30 minutes and was also emailed to the account address. Keep it confidential: anyone with the code can reset the password.</p>' });
+        } catch (coErr) { Logger.log('Reset code copy to Coordinator failed for ' + u.regNumber + ': ' + (coErr && coErr.message ? coErr.message : coErr)); }
+      }
+    }
+    if (copied) logAudit_('', 'public', 'RESET_CODE_COPIED', key, 'Student/staff reset code copied to PG Coordinator');
   } else {
     cache.put('rstn_' + key, String(n + 1), 3600);   // unknown or unusable IDs count too, to stop probing
     if (u) Logger.log('Reset code requested for ' + u.regNumber + ' but the account is ' + String(u.status) + (toBool_(u.active) ? '' : ' / inactive') + ' or has no valid email.');
@@ -5078,11 +5159,9 @@ function api_markInquirySeen() { return L_(api_markInquirySeen_l, arguments); }
 function inquiryHandlers_(exceptId) {
   return filterWhere_('Users', function (u) { return (u.role === 'PG_Coordinator' || u.role === 'HoD') && toBool_(u.active) && String(u.status) === 'Approved' && String(u.id) !== String(exceptId || ''); });
 }
+/** Inquiries are delivered through the portal bell/inbox only — no email to the Coordinator or HoD. */
 function notifyInquiryHandlers_(subject, text, mailBody, exceptId) {
-  var hs = inquiryHandlers_(exceptId), to = {};
-  hs.forEach(function (u) { addNote_(u.regNumber, text); if (EMAIL_RE.test(String(u.email || ''))) to[String(u.email).toLowerCase()] = 1; });
-  if (!Object.keys(to).length) to[coordinatorEmail_()] = 1;
-  Object.keys(to).forEach(function (addr) { try { sendPortalMail_({ to: addr, subject: subject, body: mailBody }); } catch (e) { Logger.log('inquiry mail: ' + e); } });
+  inquiryHandlers_(exceptId).forEach(function (u) { addNote_(u.regNumber, subject + ': ' + String(text).slice(0, 280)); });
 }
 function inquiryFor_(user, id) {
   var q = findById_('Inquiries', id);
@@ -5303,7 +5382,7 @@ function notifySupervisors_(stu, oldMain, oldCo, oldCo2, newMain, newCo, newCo2)
     var u = staffUserFor_(id); if (u) addNote_(u.regNumber, note);
     if (EMAIL_RE.test(String(st.email || ''))) { try { sendPortalMail_({ to: st.email, subject: subject, body: body }); } catch (e) {} }
   };
-  var roles = [[newMain, SUPERVISOR_ROLE_LABELS_[0], [newCo, newCo2]], [newCo, SUPERVISOR_ROLE_LABELS_[1], [newMain, newCo2]], [newCo2, SUPERVISOR_ROLE_LABELS_[2], [newMain, newCo]]];
+  var roles = [[newMain, supRoleLabel_(stu, 0), [newCo, newCo2]], [newCo, supRoleLabel_(stu, 1), [newMain, newCo2]], [newCo2, supRoleLabel_(stu, 2), [newMain, newCo]]];
   roles.forEach(function (p) {
     if (!p[0]) return;
     send(p[0], 'Supervision assignment: ' + stu.regNumber, 'You are the ' + p[1] + ' of ' + info + '\nOther supervisor(s): ' + p[2].filter(Boolean).map(supLabel_).join(', '), noteFor(p[1], p[2]));
@@ -5315,11 +5394,14 @@ function notifySupervisors_(stu, oldMain, oldCo, oldCo2, newMain, newCo, newCo2)
 function api_endorseSubmission_l(token, id) {
   var user = requireUser_(token); assertRole_(user, SUPERVISOR_ROLES_, 'Only supervisors can endorse.');
   var sub = findById_('Submissions', id), stu = sub && studentByReg_(sub.regNumber);
-  if (!stu || !supOf_(user, stu)) throw new Error('Not your student.');
+  var onBehalf = false;
+  if (!stu) throw new Error('Not your student.');
+  if (!supOf_(user, stu)) { if (user.role === 'PG_Coordinator') onBehalf = true; else throw new Error('Not your student.'); }   // the PG Coordinator may endorse for any student's supervisors
   var ex = String(sub.supervisorNotes || '');
-  updateRow_('Submissions', id, { endorsedBy: user.fullName, supervisorNotes: ex + (ex ? '\n' : '') + '[' + user.fullName + ', ' + nowIso_().slice(0, 10) + ']: ENDORSED', updatedAt: nowIso_() });
-  logAudit_(user.id, user.regNumber, 'ENDORSE_SUBMISSION', id, sub.type);
-  notifyStudent_(sub.regNumber, 'Submission endorsed', user.fullName + ' endorsed your ' + sub.type + '.'); return { ok: true };
+  updateRow_('Submissions', id, { endorsedBy: onBehalf ? user.fullName + ' (PG Coordinator, on behalf of supervisors)' : user.fullName, supervisorNotes: ex + (ex ? '\n' : '') + '[' + user.fullName + ', ' + nowIso_().slice(0, 10) + ']: ENDORSED' + (onBehalf ? ' (on behalf of supervisors)' : ''), updatedAt: nowIso_() });
+  logAudit_(user.id, user.regNumber, onBehalf ? 'ENDORSE_SUBMISSION_ON_BEHALF' : 'ENDORSE_SUBMISSION', id, sub.type);
+  if (!onBehalf) notifyStudent_(sub.regNumber, 'Submission endorsed', user.fullName + ' endorsed your ' + sub.type + '.');
+  return { ok: true };
 }
 function api_endorseSubmission() { return L_(api_endorseSubmission_l, arguments); }
 function requestList_() {
@@ -5334,16 +5416,8 @@ function api_createRequest_l(token, type, reason) {
   if (String(reason || '').trim().length < 10) throw new Error('Please explain your reason (at least 10 characters).');
   var r = appendRow_('Requests', { regNumber: user.regNumber, type: type, reason: String(reason).trim().slice(0, 2000), status: 'Pending', decisionNote: '', createdAt: nowIso_(), decidedBy: '', decidedAt: '' });
   logAudit_(user.id, user.regNumber, 'CREATE_REQUEST', r.id, type);
-  filterWhere_('Users', function (u) { return (u.role === 'PG_Coordinator' || u.role === 'HoD') && toBool_(u.active); }).forEach(function (u) { addNote_(u.regNumber, type + ' request from ' + user.fullName); });
-  try {
-    var to = {};
-    filterWhere_('Users', function (u) { return (u.role === 'PG_Coordinator' || u.role === 'HoD') && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')); })
-      .forEach(function (u) { to[String(u.email).toLowerCase()] = 1; });
-    if (!Object.keys(to).length) to[coordinatorEmail_()] = 1;   // no active Coordinator/HoD login: fall back to the enquiries address
-    Object.keys(to).forEach(function (addr) {
-      sendPortalMail_({ to: addr, subject: type + ' request — ' + user.regNumber, body: user.fullName + ' (' + user.regNumber + ') requests: ' + type + '.\nReason: ' + reason });
-    });
-  } catch (e) {}
+  noteOversight_(type + ' request — ' + user.regNumber,
+    user.fullName + ' (' + user.regNumber + ') requests: ' + type + '. Reason: ' + String(reason).slice(0, 200));
   return { id: r.id };
 }
 function api_createRequest() { return L_(api_createRequest_l, arguments); }
@@ -5361,13 +5435,8 @@ function api_requestStageChange_l(token, stage, note) {
   var reason = '[Stage: ' + stage + '] ' + String(note || '').trim().slice(0, 1500);
   var r = appendRow_('Requests', { regNumber: user.regNumber, type: 'Stage change', reason: reason, status: 'Pending', decisionNote: '', createdAt: nowIso_(), decidedBy: '', decidedAt: '' });
   logAudit_(user.id, user.regNumber, 'CREATE_REQUEST', r.id, 'Stage change to ' + stage);
-  filterWhere_('Users', function (u) { return u.role === 'PG_Coordinator' && toBool_(u.active); }).forEach(function (u) { addNote_(u.regNumber, 'Stage update request from ' + user.fullName + ' (' + stage + ')'); });
-  try {
-    var to = {};
-    filterWhere_('Users', function (u) { return u.role === 'PG_Coordinator' && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')); }).forEach(function (u) { to[String(u.email).toLowerCase()] = 1; });
-    if (!Object.keys(to).length) to[coordinatorEmail_()] = 1;
-    Object.keys(to).forEach(function (addr) { sendPortalMail_({ to: addr, subject: 'Stage update request — ' + user.regNumber, body: user.fullName + ' (' + user.regNumber + ') asks to move from "' + stu.currentStage + '" to "' + stage + '".\n' + (note ? 'Note: ' + note : '') }); });
-  } catch (e) {}
+  noteRoleUsers_(['PG_Coordinator'], 'Stage update request — ' + user.regNumber,
+    user.fullName + ' (' + user.regNumber + ') asks to move from "' + stu.currentStage + '" to "' + stage + '".' + (note ? ' Note: ' + note : ''));
   return { id: r.id };
 }
 function api_requestStageChange() { return L_(api_requestStageChange_l, arguments); }
@@ -5495,11 +5564,17 @@ function presentationIntentView_(r, viewer) {
     var isMain = sid && String(stu.mainSupervisorId) === sid;
     var isCo = sid && String(stu.coSupervisorId) === sid;
     var isCo2 = sid && String(co2IdFor_(stu)) === sid;
-    v.myRole = isMain ? SUPERVISOR_ROLE_LABELS_[0] : (isCo ? SUPERVISOR_ROLE_LABELS_[1] : (isCo2 ? SUPERVISOR_ROLE_LABELS_[2] : ''));
+    v.myRole = isMain ? supRoleLabel_(stu, 0) : (isCo ? supRoleLabel_(stu, 1) : (isCo2 ? supRoleLabel_(stu, 2) : ''));
     v.myStatus = isMain ? v.mainStatus : (isCo ? v.coStatus : (isCo2 ? v.co2Status : ''));
     v.canAct = !!v.myRole && v.status === 'Pending Supervisors' && v.myStatus === 'Pending';
   }
   if (viewer && viewer.role === 'PG_Coordinator' && v.status === 'Pending Coordinator') v.canAct = true;   // the same person may approve as supervisor and again as coordinator
+  v.onBehalfSlots = [];   // supervisor slots the PG Coordinator may approve on a supervisor's behalf
+  if (viewer && viewer.role === 'PG_Coordinator' && v.status === 'Pending Supervisors' && stu) {
+    if (v.mainStatus === 'Pending') v.onBehalfSlots.push({ key: 'main', label: 'Main', name: v.mainSupervisorName });
+    if (v.coStatus === 'Pending') v.onBehalfSlots.push({ key: 'co', label: supRoleLabel_(stu, 1), name: v.coSupervisorName });
+    if (v.co2Status === 'Pending') v.onBehalfSlots.push({ key: 'co2', label: supRoleLabel_(stu, 2), name: v.secondCoSupervisorName });
+  }
   return v;
 }
 function presentationIntentsForStudent_(user) {
@@ -5541,16 +5616,7 @@ function presentationIntentNotifySupervisors_(stu, r, subject, text) {
   });
 }
 function presentationIntentNotifyCoordinators_(subject, text) {
-  var sent = false;
-  filterWhere_('Users', function (u) { return u.role === 'PG_Coordinator' && toBool_(u.active); }).forEach(function (u) {
-    addNote_(u.regNumber, subject + ': ' + text.slice(0, 200));
-    if (EMAIL_RE.test(String(u.email || ''))) {
-      try { sendPortalMail_({ to: u.email, subject: subject, body: text }); sent = true; } catch (e) {}
-    }
-  });
-  if (!sent) {
-    try { sendPortalMail_({ to: coordinatorEmail_(), subject: subject, body: text }); } catch (e) {}
-  }
+  noteRoleUsers_(['PG_Coordinator'], subject, text);
 }
 function presentationIntentApplyStage_(stu, kind) {
   var meta = presentationIntentMeta_(kind);
@@ -5624,7 +5690,7 @@ function api_savePresentationIntent_l(token, payload) {
   return { id: id, status: 'Pending Supervisors', warning: presentationIntentWarn_(stu, kind) };
 }
 function api_savePresentationIntent() { return L_(api_savePresentationIntent_l, arguments); }
-function api_decidePresentationIntent_l(token, id, decision, note) {
+function api_decidePresentationIntent_l(token, id, decision, note, onBehalfOf) {
   var user = requireUser_(token);
   assertRole_(user, SUPERVISOR_ROLES_, 'Only supervisors can decide presentation intents.');
   decision = String(decision || '');
@@ -5640,14 +5706,23 @@ function api_decidePresentationIntent_l(token, id, decision, note) {
   var isMain = sid && String(stu.mainSupervisorId) === sid;
   var isCo = sid && String(stu.coSupervisorId) === sid;
   var isCo2 = sid && String(co2IdFor_(stu)) === sid;
+  // PG Coordinator override: approve a pending Main / Co-supervisor (I) / Co-supervisor II slot for any student when that supervisor is unable or unwilling to act.
+  var behalf = String(onBehalfOf || '').toLowerCase(), onBehalf = false;
+  if (behalf) {
+    if (user.role !== 'PG_Coordinator') throw new Error('Only the PG Coordinator can approve on behalf of a supervisor.');
+    if (['main', 'co', 'co2'].indexOf(behalf) === -1) throw new Error('Choose Main, Co-supervisor (I) or Co-supervisor II.');
+    if (decision !== 'Approved') throw new Error('On behalf of a supervisor the PG Coordinator can approve only. To send the request back, use Return for revision.');
+    onBehalf = true; isMain = behalf === 'main'; isCo = behalf === 'co'; isCo2 = behalf === 'co2';
+  }
   if (!isMain && !isCo && !isCo2) throw new Error('This presentation intent is not from your student.');
   var field = isMain ? 'main' : (isCo ? 'co' : 'co2');
-  var role = SUPERVISOR_ROLE_LABELS_[isMain ? 0 : (isCo ? 1 : 2)];
+  var role = supRoleLabel_(stu, isMain ? 0 : (isCo ? 1 : 2));
   var curStatus = isMain ? String(r.mainStatus || 'Pending') : (isCo ? intentCoStatus_(r, stu) : intentCo2Status_(r, stu));
-  if (curStatus !== 'Pending') throw new Error('You have already decided on this presentation intent.');
+  if (curStatus !== 'Pending') throw new Error(onBehalf ? 'The ' + role + ' slot is not awaiting approval (status: ' + curStatus + ').' : 'You have already decided on this presentation intent.');
   var now = nowIso_(), patch = {};
+  if (onBehalf && !note) note = 'Approved on behalf of the ' + role + ' by the PG Coordinator.';
   patch[field + 'Status'] = decision;
-  patch[field + 'By'] = user.fullName;
+  patch[field + 'By'] = onBehalf ? user.fullName + ' (PG Coordinator, on behalf)' : user.fullName;
   patch[field + 'At'] = now;
   patch[field + 'Note'] = note;
   var effective = { mainStatus: r.mainStatus, coStatus: intentCoStatus_(r, stu), co2Status: intentCo2Status_(r, stu) };
@@ -5660,11 +5735,13 @@ function api_decidePresentationIntent_l(token, id, decision, note) {
   if (effective.co2Status !== String(r.co2Status || '')) patch.co2Status = effective.co2Status;
   patch.status = overall;
   patch.updatedAt = now;
-  patch.history = pushHistory_(r, { at: now, by: user.fullName, role: role, action: decision, note: note });
+  patch.history = pushHistory_(r, { at: now, by: user.fullName, role: role + (onBehalf ? ' (on behalf, by PG Coordinator)' : ''), action: decision, note: note });
   updateRow_('PresentationIntents', id, patch);
   if (overall === 'Approved') { try { intentAutoComplete_(findById_('PresentationIntents', id), stu, user, now); } catch (e) { Logger.log('intentAutoComplete_: ' + e); } }
-  logAudit_(user.id, user.regNumber, decision === 'Approved' ? 'APPROVE_PRESENTATION_INTENT' : 'RETURN_PRESENTATION_INTENT', id, r.kind);
-  if (decision === 'Declined') {
+  logAudit_(user.id, user.regNumber, onBehalf ? 'APPROVE_PRESENTATION_INTENT_ON_BEHALF' : (decision === 'Approved' ? 'APPROVE_PRESENTATION_INTENT' : 'RETURN_PRESENTATION_INTENT'), id, r.kind + (onBehalf ? ' (' + role + ')' : ''));
+  if (onBehalf) {
+    // Audit log and request history only: no notifications are sent for an on-behalf approval.
+  } else if (decision === 'Declined') {
     notifyStudent_(r.regNumber, 'Presentation intent returned', user.fullName + ' returned your ' + r.kind + ' request for revision.\nReason: ' + note + '\n\nUpdate and resubmit it from your dashboard. All assigned supervisor approvals will restart.');
     presentationIntentNotifySupervisors_(stu, r, 'Presentation intent returned for revision', fullNameOf_(stu) + ' (' + stu.regNumber + ') must revise and resubmit the ' + r.kind + ' request. Reason: ' + note);
   } else {
@@ -5841,10 +5918,8 @@ function api_addExaminer_l(token, reg, name, type, email) {
   var r = appendRow_('Examiners', { regNumber: reg, examinerName: String(name).trim(), type: type, email: em, score: '', comments: '', status: needsApproval ? 'Proposed' : 'Assigned', createdAt: nowIso_() });
   if (needsApproval) {
     logAudit_(user.id, user.regNumber, 'PROPOSE_EXAMINER', reg, type + ': ' + name);
-    filterWhere_('Users', function (u) { return u.role === 'HoD' && toBool_(u.active) && String(u.status) === 'Approved'; }).forEach(function (u) {
-      addNote_(u.regNumber, 'Examiner proposed for HoD approval: ' + type + ' examiner ' + name + ' for ' + reg);
-      if (EMAIL_RE.test(String(u.email || ''))) { try { sendPortalMail_({ to: u.email, subject: 'Examiner awaiting your approval — ' + reg, body: user.fullName + ' proposed ' + name + ' as ' + type + ' examiner for ' + reg + '.\nApprove or decline it in Overview & Reports \u2192 Examiners.' }); } catch (e) {} }
-    });
+    noteRoleUsers_(['HoD'], 'Examiner awaiting your approval — ' + reg,
+      user.fullName + ' proposed ' + name + ' as ' + type + ' examiner for ' + reg + '. Approve or decline it in Overview & Reports \u2192 Examiners.');
     return { id: r.id, proposed: true };
   }
   finalizeExaminerAppointment_(r, user);
@@ -5920,11 +5995,11 @@ function sendWeeklyDigest() {
     '\nPending requests: ' + readTable_('Requests').filter(function (r) { return r.status === 'Pending'; }).length + '\nPending registrations: ' + readTable_('Users').filter(function (u) { return u.status === 'Pending'; }).length +
     '\n\nUpcoming deadlines:\n' + (upcomingDeadlines_().slice(0, 5).map(function (d) { return '- ' + d.date + ' ' + d.title; }).join('\n') || '- none') +
     '\n\nUpcoming seminars:\n' + (seminarList_(true).slice(0, 5).map(function (s) { return '- ' + s.date + ' ' + s.title; }).join('\n') || '- none');
-  var seen = {}; filterWhere_('Users', function (u) { return (u.role === 'HoD' || u.role === 'PG_Coordinator') && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')); }).forEach(function (u) {
-    if (!seen[u.email]) { seen[u.email] = 1; try { sendPortalMail_({ to: u.email, subject: 'Weekly postgraduate digest', body: body }); } catch (e) {} } });
+  noteOversight_('Weekly postgraduate digest', body.replace(/\s+/g, ' ').trim());
 }
 function sendDailyDigest() {
-  filterWhere_('Users', function (u) { return u.emailPref === 'digest' && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')); }).forEach(function (u) {
+  var blocked = oversightEmailSet_();
+  filterWhere_('Users', function (u) { return u.emailPref === 'digest' && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')) && !blocked[String(u.email).trim().toLowerCase()]; }).forEach(function (u) {
     var items = readTable_('Notifications').filter(function (n) { return String(n.regNumber) === String(u.regNumber) && !toBool_(n.read); }).slice(-20);
     if (items.length) { try { sendPortalMail_({ to: u.email, subject: 'Your daily portal digest (' + items.length + ')', body: items.map(function (n) { return '- ' + n.text; }).join('\n') }); } catch (e) {} }
   });
@@ -6018,16 +6093,14 @@ function timeAlerts_(students) {
   out.sort(function (a, b) { return a.monthsLeft - b.monthsLeft; });
   return out;
 }
-/** Weekly email to the HoD and PG Coordinator listing students close to, or past, their programme time limit. */
+/** Weekly bell note to the HoD and PG Coordinator listing students close to, or past, their programme time limit. */
 function sendTimeLimitAlerts() {
   var list = timeAlerts_(readTable_('Students'));
   if (!list.length) return;
   var body = 'Students close to or past the programme time limit (limits are set in the Config tab):\n\n' + list.slice(0, 60).map(function (a) {
     return '- ' + a.fullName + ' (' + a.regNumber + ', ' + a.programme + ', ' + a.session + ') \u2014 ' + (a.monthsLeft < 0 ? 'overdue by ' + (-a.monthsLeft) + ' month(s)' : a.monthsLeft + ' month(s) left') + '; stage ' + a.stage;
   }).join('\n');
-  var seen = {};
-  filterWhere_('Users', function (u) { return (u.role === 'HoD' || u.role === 'PG_Coordinator') && toBool_(u.active) && EMAIL_RE.test(String(u.email || '')); }).forEach(function (u) {
-    if (!seen[u.email]) { seen[u.email] = 1; try { sendPortalMail_({ to: u.email, subject: 'Time-limit alerts: ' + list.length + ' student(s)', body: body }); } catch (e) {} } });
+  noteOversight_('Time-limit alerts: ' + list.length + ' student(s)', body.replace(/\s+/g, ' ').trim());
 }
 
 /* ---- daily reminders ---- */
@@ -6098,12 +6171,8 @@ function sendExaminerReminders() {
     } catch (e) { Logger.log('examiner reminder ' + x.regNumber + ': ' + e); }
   });
   if (overdueList.length && Utilities.formatDate(new Date(), tz, 'u') === '1') {
-    var seen = {};
-    filterWhere_('Users', function (u) { return (u.role === 'HoD' || u.role === 'PG_Coordinator') && toBool_(u.active) && String(u.status) === 'Approved'; }).forEach(function (u) {
-      addNote_(u.regNumber, overdueList.length + ' examiner assessment(s) are overdue. See Overview & Reports \u2192 Examiner & Defence Summary.');
-      var key = String(u.email || '').toLowerCase(); if (!EMAIL_RE.test(key) || seen[key]) return; seen[key] = 1;
-      try { sendPortalMail_({ to: u.email, subject: 'Overdue examiner assessments (' + overdueList.length + ')', body: 'These examiner assessments are past their due date:\n\n' + overdueList.slice(0, 60).join('\n') + '\n\nExaminers with a valid email address have been reminded automatically.' }); } catch (e) { Logger.log('overdue examiner summary: ' + e); }
-    });
+    noteOversight_('Overdue examiner assessments (' + overdueList.length + ')',
+      overdueList.length + ' examiner assessment(s) are overdue. See Overview & Reports \u2192 Examiner & Defence Summary.');
   }
   Logger.log('Examiner reminders sent: ' + sent + '; overdue: ' + overdueList.length);
 }
@@ -6123,8 +6192,8 @@ function sendStalledSupervisorDigest() {
   });
 }
 
-/** Daily e-mail to the PG Coordinator and HoD: submissions waiting too long for review, plus seminars in the
- *  next 7 days. Silent when there is nothing to report. Bell notifications are left alone (they would repeat daily). */
+/** Daily bell note to the PG Coordinator and HoD: submissions waiting too long for review, plus seminars in the
+ *  next 7 days. Silent when there is nothing to report. No email is sent to either role. */
 function sendCoordinatorReminders() {
   var subs = readTable_('Submissions').filter(overdue_);
   var today = nowIso_().slice(0, 10);
@@ -6138,13 +6207,8 @@ function sendCoordinatorReminders() {
   body += 'Seminars in the next 7 days (' + sems.length + '):\n' + (sems.map(function (s) {
     return '- ' + s.date + ' ' + s.title + (s.venue ? ' at ' + s.venue : '') + (s.presenters ? ' \u2014 ' + s.presenters : '');
   }).join('\n') || '- none') + '\n\nOpen the portal to review the submissions or to publish the seminar details.';
-  var seen = {};
-  filterWhere_('Users', function (u) { return (u.role === 'HoD' || u.role === 'PG_Coordinator') && toBool_(u.active) && String(u.status) === 'Approved' && EMAIL_RE.test(String(u.email || '')); }).forEach(function (u) {
-    var key = String(u.email).toLowerCase();
-    if (seen[key]) return;
-    seen[key] = 1;
-    try { sendPortalMail_({ to: u.email, subject: 'Overdue reviews and upcoming seminars (' + subs.length + ' overdue, ' + sems.length + ' seminar(s))', body: body }); } catch (e) { Logger.log('coordinator reminder: ' + e); }
-  });
+  noteOversight_('Overdue reviews and upcoming seminars (' + subs.length + ' overdue, ' + sems.length + ' seminar(s))',
+    body.replace(/\s+/g, ' ').trim().slice(0, 280));
 }
 
 /* ---- numbers shown on the menu tabs ---- */
@@ -6355,7 +6419,9 @@ function driveApi_(method, path, body) {
 function grantFileRole_(fileId, email, role) {
   email = String(email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return false;
-  var r = driveApi_('post', 'files/' + fileId + '/permissions?sendNotificationEmail=false&supportsAllDrives=true', { type: 'user', role: role, emailAddress: email });
+  var r = { code: 0, text: '' };
+  try { r = driveApi_('post', 'files/' + fileId + '/permissions?sendNotificationEmail=false&supportsAllDrives=true', { type: 'user', role: role, emailAddress: email }); }
+  catch (e) { Logger.log('grantFileRole_ Drive API unavailable for ' + fileId + ': ' + e); }   // e.g. missing script.external_request scope: fall back to DriveApp below
   if (r.code === 200) return true;
   if (r.code === 403 || r.code === 404) { Logger.log('grantFileRole_ ' + fileId + ': ' + r.code + ' (portal cannot change sharing on this file)'); return false; }
   try {
@@ -6367,7 +6433,9 @@ function grantFileRole_(fileId, email, role) {
 function revokeFileEmails_(fileId, emails) {
   var want = {}; (emails || []).forEach(function (e) { want[String(e).toLowerCase()] = 1; });
   if (!Object.keys(want).length) return;
-  var r = driveApi_('get', 'files/' + fileId + '/permissions?fields=permissions(id,emailAddress,role)&supportsAllDrives=true');
+  var r = { code: 0, json: null };
+  try { r = driveApi_('get', 'files/' + fileId + '/permissions?fields=permissions(id,emailAddress,role)&supportsAllDrives=true'); }
+  catch (e) { Logger.log('revokeFileEmails_ Drive API unavailable for ' + fileId + ': ' + e); return; }
   if (r.code !== 200 || !r.json) return;
   (r.json.permissions || []).forEach(function (p) {
     if (p.role !== 'owner' && p.emailAddress && want[String(p.emailAddress).toLowerCase()]) driveApi_('delete', 'files/' + fileId + '/permissions/' + p.id + '?supportsAllDrives=true');
@@ -6616,9 +6684,17 @@ function api_getFileAccess(token, fileId) {
     if (m) { threadStudent_(user, m.regNumber); ok = true; }
   }
   if (!ok) throw new Error('File not found.');
-  var file = DriveApp.getFileById(id);
+  var file = null;
+  try { file = DriveApp.getFileById(id); }
+  catch (e) { Logger.log('api_getFileAccess getFileById ' + id + ': ' + e); }
   if (user.email) grantFileRole_(id, user.email, role);
-  return { url: file.getUrl(), id: id, name: file.getName() };
+  if (file) return { url: file.getUrl(), id: id, name: file.getName() };
+  /* DriveApp cannot read it (scope or access): try the same Drive API call used for sharing. */
+  var meta = null;
+  try { meta = driveApi_('get', 'files/' + id + '?fields=id,name,webViewLink&supportsAllDrives=true'); }
+  catch (e2) { Logger.log('api_getFileAccess metadata ' + id + ': ' + e2); }
+  if (meta && meta.code === 200 && meta.json) return { url: meta.json.webViewLink || ('https://drive.google.com/file/d/' + id + '/view'), id: id, name: meta.json.name || 'File' };
+  throw new Error('This file is not available right now. The portal could not read it from Drive; please try again later or contact the PG Coordinator.');
 }
 
 /* ---- format & citation check (Word files) ---- */
@@ -7444,7 +7520,7 @@ function publicFacDepJsonp_(p) {
 
 /** JSONP wrapper of api_publicEnquiry — lets the static (Cloudflare) copy of the
  *  public Contact page send enquiries cross-origin. Same validation, rate limit
- *  and branded email; returns {ok:true,message} or {ok:false,error} in the callback. */
+ *  and portal-bell delivery; returns {ok:true,message} or {ok:false,error} in the callback. */
 function publicEnquiryJsonp_(p) {
   var cb = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(String((p && p.callback) || '')) ? String(p.callback) : '';
   var payload;
@@ -7602,10 +7678,7 @@ function advanceStageTo_(stu, target, why) {
   return target;
 }
 function notifyHoDs_(subject, text) {
-  filterWhere_('Users', function (u) { return u.role === 'HoD' && toBool_(u.active) && String(u.status) === 'Approved'; }).forEach(function (u) {
-    addNote_(u.regNumber, subject + ': ' + String(text).slice(0, 200));
-    if (EMAIL_RE.test(String(u.email || ''))) { try { sendPortalMail_({ to: u.email, subject: subject, body: text }); } catch (e) {} }
-  });
+  noteRoleUsers_(['HoD'], subject, text);
 }
 /** Called whenever a student's stage moves forward (auto or by approval). */
 function stageEntered_(stu, stage) {
@@ -8062,9 +8135,9 @@ function api_getPipeline(token) {
       detail.push(act.kind + ': ' + act.status);
       if (act.status === 'Pending Supervisors') {
         var w = [];
-        if (String(act.mainStatus || 'Pending') === 'Pending') w.push(SUPERVISOR_ROLE_LABELS_[0]);
-        if (intentCoStatus_(act, s) === 'Pending') w.push(SUPERVISOR_ROLE_LABELS_[1]);
-        if (intentCo2Status_(act, s) === 'Pending') w.push(SUPERVISOR_ROLE_LABELS_[2]);
+        if (String(act.mainStatus || 'Pending') === 'Pending') w.push(supRoleLabel_(s, 0));
+        if (intentCoStatus_(act, s) === 'Pending') w.push(supRoleLabel_(s, 1));
+        if (intentCo2Status_(act, s) === 'Pending') w.push(supRoleLabel_(s, 2));
         waiting = w.join(' + ') + ' (' + act.kind + ')';
       }
       else if (act.status === 'Pending Coordinator') waiting = 'PG Coordinator (' + act.kind + ')';

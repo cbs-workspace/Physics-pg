@@ -2029,7 +2029,7 @@ window.__PG_MOCK_API__ = (function () {
       if (msg.length < 10 || msg.length > 2000) throw new Error('Message must be between 10 and 2000 characters.');
       DB.enquiries = DB.enquiries || [];
       DB.enquiries.push({ name: n, email: em, message: msg, at: now() });
-      return { ok: true, message: 'Thank you. Your enquiry has been sent to the PG Coordinator.' };
+      return { ok: true, message: 'Thank you. Your enquiry has been received. The PG Coordinator and HoD have been notified in the portal.' };
     },
     /* ---- notification centre (Phase 3): kept in memory, no server rows locally ---- */
     api_getNotifications: function (token, which) {

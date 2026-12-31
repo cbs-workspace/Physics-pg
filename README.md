@@ -136,15 +136,18 @@ Physics-pg/
   `/register/` (portal iframe, `?embed=1`) instead of leaving the website.
 - **Student emails** (all branded via `sendPortalMail_`):
   - On submission, `notifyRegistrationReceived_` emails the student a summary +
-    "awaiting approval", with the PG Coordinator BCC'd (`coordinatorEmail_`).
+    "awaiting approval"; the PG Coordinator and HoD get a portal-bell note instead
+    of an email.
   - On the coordinator's decision, `notifyRegistrationDecision_` emails the student
     either "Registration approved" or "Registration not approved" plus the reason
     (sent from `api_approveStudent_locked_` / `api_rejectStudent_locked_`; failures are
     logged and never block the action).
-- **Contact** — department details + enquiry form; `api_publicEnquiry` emails the
-  active PG Coordinator through branded `sendPortalMail_` (rate-limited 3/hour/email).
-  Public/enquiries address is `abel.osagie@uniabuja.edu.ng` (`ENQUIRIES_EMAIL` in
-  `Code.gs`, overridable by the `ENQUIRIES_EMAIL` Script Property).
+- **Contact** — department details + enquiry form; `api_publicEnquiry` puts a bell
+  note in front of the active PG Coordinator and HoD and logs the full text to
+  AuditLog. It sends no email (rate-limited 3/hour/email). Staff reply to the
+  sender from the address on the note. Public/enquiries address is
+  `abel.osagie@uniabuja.edu.ng` (`ENQUIRIES_EMAIL` in `Code.gs`, overridable by the
+  `ENQUIRIES_EMAIL` Script Property; used for mail reply-to, not for role notices).
 - Top navigation on every page with a **Login** button → `?page=login` (the SPA;
   on the static site the same buttons go to `/login/`, the iframe wrapper).
 - Hero background: upload `images/Phy_Complex.png` to Drive (or any host), set the
