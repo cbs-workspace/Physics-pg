@@ -427,13 +427,14 @@ Source of truth is `https://github.com/cbs-workspace/Physics-pg.git` on branch
 site (~30–60 s); it does **not** deploy the Apps Script portal (that is a manual
 paste + *New version*, see above).
 
-**Agents and helpers must always ask the site owner before committing AND again
-before pushing** — never commit or push on your own initiative, and do not treat
-"work on the site" as permission. Even when asked to "commit and push", show
-what is staged / committed and get explicit confirmation at each step; if the
-owner aborts or says "check again", stop and re-check state instead of pushing.
+**Agents and helpers must never commit or push on their own initiative**, and do
+not treat "work on the site" as permission. When the site owner explicitly asks
+to "commit and push" (or "stage, commit, and push"), run the build check, stage
+explicit paths, commit, and push in **one step** and report what was committed
+and pushed. If the owner only asks to commit, stop before pushing. If the owner
+aborts or says "check again", stop and re-check state instead of pushing.
 
-Seamless workflow once confirmed:
+Seamless workflow once requested:
 
 ```bash
 git status --short --branch
@@ -446,13 +447,13 @@ npm --prefix project run build    # required whenever code changed; must pass
 git add <file1> <file2> …         # explicit paths only, NEVER git add -A / .
 git diff --cached --stat          # review the staged files
 git commit -m "<concise message matching repo style>"
+git push origin main              # only when the owner explicitly asked to push
 ```
 
-Then ask for explicit confirmation before:
-
-```bash
-git push origin main
-```
+GitHub credentials are cached by Windows Credential Manager (or Git Credential
+Manager / SSH / `gh auth setup-git`): once signed in with an account that has
+write access to `https://github.com/cbs-workspace/Physics-pg`, subsequent pushes
+run silently without needing to re-authorize for every commit+push.
 
 - Stage only intended files: exclude `project/dist/`, `node_modules/`,
   `.wrangler/`, `*.log`, `docs/Staff.xlsx`, Word temp `~$*` files, and any token,

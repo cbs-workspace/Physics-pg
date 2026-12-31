@@ -291,8 +291,12 @@ registration form.)
      token, password or secret (see "Never do / never commit").
   4. Review `git diff --cached --stat`, then commit with a concise message
      matching recent `git log` style.
-  5. Ask for explicit push confirmation; only then `git push origin main`.
-     Never force-push, amend a pushed commit, or rewrite `main`.
+  5. Push with `git push origin main` (when the user explicitly asked to push;
+     if they only asked to commit, stop before pushing). Never force-push, amend
+     a pushed commit, or rewrite `main`. GitHub credentials are cached in Windows
+     Credential Manager — once signed in with write access to
+     `cbs-workspace/Physics-pg`, subsequent pushes run silently without needing
+     re-authorization on every commit+push.
 - If the working tree is still dirty after a commit (e.g. an aborted push or a
   reverted edit), re-check `git diff` and `git diff origin/main --stat` before
   pushing so you do not publish a commit whose working tree disagrees with it.
