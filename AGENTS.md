@@ -249,13 +249,19 @@ registration form.)
   access for those roles is accepted by design. Share the sheet and the passport
   folder with the coordinator only — the Sheet is the trust boundary.
 
+## Git (commit & push)
+
+- Repo: `https://github.com/cbs-workspace/Physics-pg.git` (`origin`, branch `main`).
+- **Always ask the user before committing and before pushing.** Never commit or push on your own initiative.
+- Stage explicit paths only (`git add <paths>`). Never `git add -A` / `git add .`.
+- Before committing: review `git status`, `git diff --stat`, and recent `git log`; run `npm --prefix project run build` when code changed and confirm it passes.
+- Commit with a concise message that matches repo style. Push only after explicit user confirmation: `git push origin main`.
+- Never force-push, amend a pushed commit, or rewrite `main`.
+
 ## Never do / never commit
 
-- Never `git add -A` / `git add .` — stage explicit paths. Never force-push,
-  amend a pushed commit, or rewrite `main`.
 - Never commit `project/dist/`, `node_modules/`, `.wrangler/`, `*.log`,
-  `docs/Staff.xlsx` (staff roster, PII, local-only if present), or any token,
-  password or secret.
+  `docs/Staff.xlsx` (staff roster, PII, local-only if present), Word temp `~$*` files, or any token, password, or secret.
 - Never create a *New deployment* on the portal, and never delete/recreate the
   Cloudflare project (it severs the Git connection and changes the `pages.dev` URL).
 

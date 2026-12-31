@@ -6137,7 +6137,7 @@ function linkify(t) {
         '<h3 style="margin:0 0 16px">Assign Supervisors — ' + esc(regNumber) + '</h3>' +
         '<form id="assign-form" data-id="' + esc(regNumber) + '">' +
           '<div class="field"><label>Main Supervisor</label><select name="mainSupervisorId">' + staffOptionsHtml(staffSrc, stu && stu.mainSupervisorId, '— None —') + '</select></div>' +
-          '<div class="field"><label>' + esc(coLabelFor_(stu)) + '</label><select name="coSupervisorId">' + staffOptionsHtml(staffSrc, stu && stu.coSupervisorId, '— None —') + '</select></div>' +
+          '<div class="field"><label>' + coLabelFor_(stu) + '</label><select name="coSupervisorId">' + staffOptionsHtml(staffSrc, stu && stu.coSupervisorId, '— None —') + '</select></div>' +
           (isPhdSt_(stu) ? '<div class="field"><label>Co-supervisor II (PhD only)</label><select name="coSupervisor2Id">' + staffOptionsHtml(staffSrc, stu.secondCoSupervisorId, '— None —') + '</select><p class="small muted" style="margin:4px 0 0">A PhD student may have Co-supervisor I and Co-supervisor II. Each role must be a different person.</p></div>' : '') +
           '<div class="field"><label>Reason for change <span class="muted">(required when replacing or removing a supervisor)</span></label><input name="reason" maxlength="300" placeholder="e.g. sabbatical, resignation, conflict of interest, student request"></div>' +
           '<div class="row"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-outline" type="button" data-action="sup-hist" data-id="' + esc(regNumber) + '">History</button><button class="btn btn-outline" type="button" data-action="close-modal">Cancel</button></div>' +

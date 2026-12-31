@@ -420,6 +420,20 @@ JSONP bridge (`?public=announcements` / `?public=enquiry`) instead of the demo
 mocks. To preview the static output locally: `npx serve dist` (any static file
 server works).
 
+## Git (commit & push)
+
+- Repo: `https://github.com/cbs-workspace/Physics-pg.git` (`main`).
+- **Always ask the user before committing and before pushing.** Never commit or push on your own initiative.
+- Stage explicit paths only (`git add <paths>`). Never `git add -A` / `git add .`.
+- Before committing: review `git status`, `git diff --stat`, and `git log --oneline -10`; if code changed, run `npm --prefix project run build` and confirm it passes.
+- Use a concise commit message that matches repo style. Push only after explicit confirmation:
+
+```bash
+git push origin main
+```
+
+- Never force-push, amend a pushed commit, or rewrite `main`.
+
 ---
 
 ## Before go-live
