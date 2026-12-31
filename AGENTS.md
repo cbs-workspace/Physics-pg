@@ -273,11 +273,12 @@ registration form.)
 - Remote: `https://github.com/cbs-workspace/Physics-pg.git` (`origin`, branch `main`).
   A push to `main` auto-deploys the static site on Cloudflare Pages (~30–60 s);
   it does **not** deploy the Apps Script portal (see Deploy above).
-- **Confirmation gate — always ask before `git commit` AND again before `git push`.**
-  Never commit or push on your own initiative, and never treat "work on the site"
-  as permission. Even for a request that says "commit and push", show the user
-  what is staged / committed and get explicit confirmation at each step. If the
-  user aborts or says "check again", stop and re-check state instead of pushing.
+- **Confirmation gate — never commit or push on your own initiative**, and never
+  treat "work on the site" as permission. When the user explicitly asks to
+  "commit and push" (or "stage, commit, and push"), run the build check, stage
+  explicit paths, commit, and push in one step and report what was committed and
+  pushed. If the user only asks to commit, stop before pushing. If the user
+  aborts or says "check again", stop and re-check state instead of pushing.
 - Seamless workflow once confirmed:
   1. Inspect `git status --short --branch`, `git diff --stat`,
      `git log --oneline -10`, and `git diff origin/main --stat` so you know
