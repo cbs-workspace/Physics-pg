@@ -1365,17 +1365,17 @@ function api_stopImpersonating(token) {
   try { sess = raw ? JSON.parse(raw) : null; } catch (e) {}
   if (sess && sess.actorId) {
     cache.remove('sess_' + token);
-    var admin = findById_('Users', sess.actorId), tgt = findById_('Users', sess.id);
-    logAudit_(sess.actorId, admin ? admin.regNumber : '', sess.readOnly ? 'PREVIEW_END' : 'IMPERSONATE_END', tgt ? tgt.regNumber : String(sess.id), 'Returned to Super Admin');
+    if (!sess.readOnly) {
+      var admin = findById_('Users', sess.actorId), tgt = findById_('Users', sess.id);
+      logAudit_(sess.actorId, admin ? admin.regNumber : '', 'IMPERSONATE_END', tgt ? tgt.regNumber : String(sess.id), 'Returned to Super Admin');
+    }
   }
   return true;
 }
 
 /** ---- Super Admin: open a short, READ-ONLY preview of another account (e.g. to check how a dashboard looks while developing) ----
  *  No row in any sheet can be changed while a preview session is active: appendRow_/updateRow_/removeWhere_/deleteRow_ all refuse to
- *  write for it (see assertWritable_). It is logged as its own PREVIEW_START/PREVIEW_END action, kept separate from the IMPERSONATE_
- *  trail, and expires after PREVIEW_TTL seconds \u2014 it is still written to the Audit Log, by design, so admin access to a user's
- *  account is never untraceable, even when nothing was changed. */
+ *  write for it (see assertWritable_). Expires after PREVIEW_TTL seconds and is not written to the Audit Log. */
 function api_previewAsUser(token, regNumber) {
   var admin = requireUser_(token);
   assertRole_(admin, ['SuperAdmin'], 'Only a Super Admin can preview another account.');
@@ -1388,7 +1388,6 @@ function api_previewAsUser(token, regNumber) {
   CacheService.getScriptCache().put('sess_' + tok, JSON.stringify({
     id: target.id, epoch: sessionEpoch_(target.id), actorId: admin.id, actorEpoch: sessionEpoch_(admin.id), readOnly: true
   }), PREVIEW_TTL);
-  logAudit_(admin.id, admin.regNumber, 'PREVIEW_START', target.regNumber, 'Opened a read-only preview of ' + (target.fullName || '') + ' (' + target.role + ')');
   var u = publicUser_(target); u.firstLogin = false; u.previewReadOnly = true;
   return { token: tok, user: u, impersonator: { regNumber: admin.regNumber, fullName: admin.fullName }, expiresInSeconds: PREVIEW_TTL };
 }
@@ -3487,7 +3486,7 @@ function api_getStudentDashboardBase_(token) {
   anns.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
   return {
     student: {
-      regNumber: student.regNumber, surname: '', firstName: '', otherNames: '',
+      regNumber: student.regNumber, surname: student.surname, firstName: student.firstName, otherNames: student.otherNames,
       gender: student.gender, phoneNumber: '', email: student.email,
       faculty: normFaculty_(student.faculty), department: student.department, programme: student.programme,
       specialisation: student.specialisation, passportUrl: '', passportFileId: '',
@@ -5591,8 +5590,9 @@ function presentationIntentView_(r, viewer) {
   var co = stu && stu.coSupervisorId ? findById_('Staff', stu.coSupervisorId) : null;
   var co2Id = co2IdFor_(stu), co2 = co2Id ? findById_('Staff', co2Id) : null;
   var meta = presentationIntentMeta_(r.kind);
+  var showIntentName = viewer && (['PG_Coordinator', 'SuperAdmin'].indexOf(viewer.role) > -1 || (viewer.role === 'Student' && String(viewer.regNumber) === String(r.regNumber)));
   var v = {
-    id: r.id, regNumber: String(r.regNumber || ''), studentName: stu ? fullNameOf_(stu) : '',
+    id: r.id, regNumber: String(r.regNumber || ''), studentName: (showIntentName && stu) ? fullNameOf_(stu) : '',
     programme: stu ? stu.programme : '', currentStage: stu ? stu.currentStage : '',
     kind: String(r.kind || ''), title: String(r.title || ''), coordinatorRequired: !(meta && meta.coordinator === false), preferredMonth: String(r.preferredMonth || ''), note: String(r.note || ''),
     status: String(r.status || ''),

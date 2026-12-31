@@ -2059,6 +2059,7 @@
       return 'dashboard';
     }
     function doLogout() {
+      state.showCoordPii = false;
       if (state.impersonator) { var at = state.adminToken || sessionStorage.getItem('pgs_admin_token'); endImpersonation(true); if (at) call('api_logout', at).catch(function () {}); return; }
       authed('api_logout').catch(function () {});
       clearTimeout(sessionWarnTimer); state.warnArmed = false;
@@ -2324,7 +2325,7 @@
 
     function headerHtml() {
       var out = '';
-      if (state.impersonator && state.user && state.user.previewReadOnly) out += '<div class="alert" style="background:#dbeafe;color:#1e3a8a;border:1px solid #3b82f6;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><strong>Read-only preview of ' + esc(state.user.fullName) + '</strong> (' + esc(ROLE_LABELS[state.user.role] || state.user.role) + ', ' + esc(state.user.regNumber) + '). Nothing you see here can be changed or saved. Logged under your Super Admin account as a preview. This session ends after 20 minutes.</span><button class="btn btn-primary btn-sm" data-action="stop-imp">Return to Super Admin</button></div>';
+      if (state.impersonator && state.user && state.user.previewReadOnly) out += '<div class="alert" style="background:#dbeafe;color:#1e3a8a;border:1px solid #3b82f6;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><strong>Read-only preview of ' + esc(state.user.fullName) + '</strong> (' + esc(ROLE_LABELS[state.user.role] || state.user.role) + ', ' + esc(state.user.regNumber) + '). Nothing you see here can be changed or saved. This session ends after 20 minutes.</span><button class="btn btn-primary btn-sm" data-action="stop-imp">Return to Super Admin</button></div>';
       else if (state.impersonator && state.user) out += '<div class="alert" style="background:#fef3c7;color:#78350f;border:1px solid #f59e0b;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><strong>Signed in as ' + esc(state.user.fullName) + '</strong> (' + esc(ROLE_LABELS[state.user.role] || state.user.role) + ', ' + esc(state.user.regNumber) + '). Everything you do is recorded under your Super Admin account. This session ends after 60 minutes.</span><button class="btn btn-primary btn-sm" data-action="stop-imp">Return to Super Admin</button></div>';
       if (state.error) out += '<div class="alert error" role="alert">' + esc(state.error) + '</div>';
       if (state.notice) out += '<div class="alert success">' + esc(state.notice) + '</div>';
@@ -2485,7 +2486,7 @@
       } else {
         out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Approvals</th><th>Status</th><th>Action</th></tr></thead><tbody>';
         list.forEach(function (x) {
-          out += '<tr><td>' + esc(x.studentName) + '<br><span class="small muted">' + esc(x.regNumber) + ' &middot; ' + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + (x.note ? '<br><span class="small muted">' + esc(x.note) + '</span>' : '') + '</td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">Main: ' + intentApprovalBadge(x.mainStatus) + (x.mainNote ? '<br><span class="muted">' + esc(x.mainNote) + '</span>' : '') + '<br>' + coLabelFor_(x) + ': ' + intentApprovalBadge(x.coStatus) + (x.coNote ? '<br><span class="muted">' + esc(x.coNote) + '</span>' : '') +
@@ -2508,7 +2509,7 @@
         out += '<h4 style="margin:0 0 8px">Supervisor approvals assigned to you (' + mine.length + ')</h4>' +
           '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Your role</th><th>Approvals</th><th>Action</th></tr></thead><tbody>';
         mine.forEach(function (x) {
-          out += '<tr><td>' + esc(x.studentName) + '<br><span class="small muted">' + esc(x.regNumber) + ' &middot; ' + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + (x.note ? '<br><span class="small muted">' + esc(x.note) + '</span>' : '') + '</td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">' + esc(x.myRole) + '</td>' +
@@ -2524,7 +2525,7 @@
           '<p class="small muted" style="margin:0 0 12px">If a supervisor is unable or unwilling to act, approve their slot here. It is recorded in the request history and the audit log; nobody is notified.</p>' +
           '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Approvals</th><th>Approve on behalf of</th></tr></thead><tbody>';
         stuck.forEach(function (x) {
-          out += '<tr><td>' + esc(x.studentName) + '<br><span class="small muted">' + esc(x.regNumber) + ' &middot; ' + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + '</td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">Main: ' + intentApprovalBadge(x.mainStatus) + '<br>' + coLabelFor_(x) + ': ' + intentApprovalBadge(x.coStatus) +
@@ -2538,7 +2539,7 @@
         out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Main approval</th><th>Co-supervisor (I) approval</th><th>Co-supervisor II approval</th><th>Action</th></tr></thead><tbody>';
         awaiting.forEach(function (x) {
           var target = intentMeta(x.kind).stage || x.targetStage;
-          out += '<tr><td>' + esc(x.studentName) + '<br><span class="small muted">' + esc(x.regNumber) + ' &middot; ' + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + (x.note ? '<br><span class="small muted">' + esc(x.note) + '</span>' : '') + '<br><span class="small">Advance to: <strong>' + esc(target) + '</strong></span></td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">' + intentApprovalBadge(x.mainStatus) + (x.mainBy ? '<br><span class="muted">' + esc(x.mainBy) + '</span>' : '') + '</td>' +
@@ -2551,7 +2552,7 @@
       if (recent.length) {
         out += '<h4 style="margin:16px 0 8px">Recent decisions</h4><div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Status</th><th>Stage applied</th><th>Date</th></tr></thead><tbody>' +
           recent.map(function (x) {
-            return '<tr><td>' + esc(x.studentName) + '<br><span class="small muted">' + esc(x.regNumber) + '</span></td><td class="small">' + esc(intentMeta(x.kind).label || x.kind) + ' &middot; ' + esc(x.preferredMonth) + '</td><td>' + statusBadge(x.status) + '</td><td class="small">' + esc(x.stageApplied || '—') + '</td><td class="small">' + esc(x.updatedAt || x.createdAt) + '</td></tr>';
+            return '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong>' + (x.studentName ? '<br><span class="small muted">' + esc(x.regNumber) + '</span>' : '') + '</td><td class="small">' + esc(intentMeta(x.kind).label || x.kind) + ' &middot; ' + esc(x.preferredMonth) + '</td><td>' + statusBadge(x.status) + '</td><td class="small">' + esc(x.stageApplied || '—') + '</td><td class="small">' + esc(x.updatedAt || x.createdAt) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }
       return out + '</div>';
@@ -2880,7 +2881,7 @@
         if (x.status === 'Rejected' || x.status === 'Changes Requested') items.push({ t: esc(x.studentName) + ' \u2014 ' + esc(x.type) + ' ' + esc(x.status.toLowerCase()), b: B('sub-thread', x.id, 'Feedback') });
         else if (x.awaitingMe && x.dueIn !== null && x.dueIn <= 2) items.push({ t: esc(x.studentName) + ' \u2014 ' + esc(x.type) + (x.dueIn < 0 ? ' feedback is <strong>' + (-x.dueIn) + ' day(s) overdue</strong>' : ' feedback due in ' + x.dueIn + ' day(s)'), b: B('endorse', x.id, 'Endorse') + B('sub-thread', x.id, 'Feedback') });
       });
-      (st.presentationIntents || []).filter(function (x) { return x.canAct; }).forEach(function (x) { items.push({ t: esc(x.studentName) + ' \u2014 ' + esc(intentMeta(x.kind).label) + ' for ' + esc(x.preferredMonth) + ' is awaiting your approval', b: '' }); });
+      (st.presentationIntents || []).filter(function (x) { return x.canAct; }).forEach(function (x) { items.push({ t: esc(x.studentName || x.regNumber) + ' \u2014 ' + esc(intentMeta(x.kind).label) + ' for ' + esc(x.preferredMonth) + ' is awaiting your approval', b: '' }); });
       (st.actions || []).filter(function (a) { return a.overdue && a.owner === 'Supervisor'; }).forEach(function (a) { items.push({ t: 'Your action for ' + esc(a.studentName) + ' is overdue: ' + esc(a.text), b: B('act-done', a.id, 'Mark done') }); });
       if (!items.length) return '';
       return '<div class="card"><h4 style="margin:0 0 8px">Needs attention (' + items.length + ')</h4>' + items.map(function (i) { return '<p style="margin:5px 0">&bull; ' + i.t + i.b + '</p>'; }).join('') + '</div>';
@@ -3043,10 +3044,11 @@
       var pct = ((stageIdx + 1) / JOURNEY_STAGES.length * 100).toFixed(0);
       var out = '<h2 style="margin:0 0 20px">Student Dashboard</h2>';
 
-      // Profile (PII hidden from student dashboard; official forms are generated by the PG Coordinator)
+      // Profile (name shown to student; photo and phone remain hidden — official forms are generated by the PG Coordinator)
+      var ownName = [s.firstName, s.otherNames, s.surname].filter(Boolean).join(' ');
       out += '<div class="card">' +
-        '<h3 style="margin:0 0 8px">' + esc(s.regNumber) + '</h3>' +
-        '<p class="muted small" style="margin:0 0 12px">' + esc(s.programme) + ' &middot; ' + esc(s.specialisation) + '</p>' +
+        '<h3 style="margin:0 0 8px">' + esc(ownName || s.regNumber) + '</h3>' +
+        '<p class="muted small" style="margin:0 0 12px">' + (ownName ? esc(s.regNumber) + ' &middot; ' : '') + esc(s.programme) + ' &middot; ' + esc(s.specialisation) + '</p>' +
         '<div class="grid cols-2" style="gap:12px">' +
           '<div><label>Faculty</label><p style="margin:0">' + esc(s.faculty) + '</p></div>' +
           '<div><label>Department</label><p style="margin:0">' + esc(s.department) + '</p></div>' +
@@ -3534,20 +3536,23 @@
         }
         var stage = esc(s.currentStage || 'Not set');
         var stageControl = role === 'coordinator' ? '<div class="field" style="margin:8px 0 0"><label>Update journey stage</label><select data-stage="' + esc(s.regNumber) + '" style="width:100%;font-size:12px">' + selectableStages_(s, false).map(function (st) { return '<option' + (st === s.currentStage ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') + '</select></div>' : '';
-        var initials = s.fullName ? String(s.fullName).trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() : '?';
-        var photo = s.passportFileId
-          ? '<img class="student-card-photo" src="' + esc(thumb(s.passportFileId)) + '" alt="Passport photo of ' + esc(s.fullName || s.regNumber || 'student') + '" loading="lazy" onerror="this.style.display=&quot;none&quot;;this.nextElementSibling.style.display=&quot;flex&quot;">' +
+        var showPii = role !== 'coordinator' || coordPiiVisible_();
+        var dispName = showPii ? (s.fullName || '') : '';
+        var dispPhoto = showPii ? (s.passportFileId || '') : '';
+        var initials = dispName ? String(dispName).trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() : '?';
+        var photo = dispPhoto
+          ? '<img class="student-card-photo" src="' + esc(thumb(dispPhoto)) + '" alt="Passport photo of ' + esc(dispName || s.regNumber || 'student') + '" loading="lazy" onerror="this.style.display=&quot;none&quot;;this.nextElementSibling.style.display=&quot;flex&quot;">' +
             '<div class="student-card-photo-placeholder" style="display:none" aria-label="Photo unavailable">' + esc(initials) + '</div>'
           : '<div class="student-card-photo-placeholder" aria-label="No passport photo">' + esc(initials) + '</div>';
-        return '<article class="card student-profile-card"><div class="student-card-head"><div class="student-card-identity">' + (role === 'coordinator' ? selBox(s.regNumber) : '') + photo + '<div class="student-card-name"><h4 style="margin:0 0 4px">' + esc(s.fullName || s.regNumber) + '</h4>' + (s.fullName ? '<div class="student-reg">' + esc(s.regNumber) + '</div>' : '') + '</div></div>' + statusBadge(s.status || (s.stalled ? 'Stalled' : 'Approved')) + '</div>' +
+        return '<article class="card student-profile-card"><div class="student-card-head"><div class="student-card-identity">' + (role === 'coordinator' ? selBox(s.regNumber) : '') + photo + '<div class="student-card-name"><h4 style="margin:0 0 4px">' + esc(dispName || s.regNumber) + '</h4>' + (dispName ? '<div class="student-reg">' + esc(s.regNumber) + '</div>' : '') + '</div></div>' + statusBadge(s.status || (s.stalled ? 'Stalled' : 'Approved')) + '</div>' +
           '<div class="student-meta"><span>Programme</span><strong>' + esc(s.programme || '—') + '</strong><span>Specialisation</span><span>' + esc(s.specialisation || '—') + '</span>' +
           '<span>Session</span><span>' + esc(sess(s) || '—') + '</span><span>Gender</span><span>' + esc(s.gender || '—') + '</span>' +
           '<span>Main supervisor</span><span>' + esc(s.mainSupervisor || '—') + '</span><span>' + coLabelFor_(s) + '</span><span>' + esc(s.coSupervisor || '—') + '</span>' +
           (isPhdSt_(s) ? '<span>Co-supervisor II</span><span>' + esc(s.secondCoSupervisor || '—') + '</span>' : '') +
           '<span>Thesis title</span><span>' + titleCell(s) + '</span>' +
           '<span>Journey stage</span><span>' + stage + (s.stalled ? ' <span class="badge warn">stalled</span>' : '') + '</span>' +
-          (s.email ? '<span>Email</span><span style="overflow-wrap:anywhere">' + esc(s.email) + '</span>' : '') +
-          (s.phoneNumber ? '<span>Phone</span><span>' + esc(s.phoneNumber) + '</span>' : '') + '</div>' + stageControl + '<div class="student-card-actions">' + actions + '</div></article>';
+          (showPii && s.email ? '<span>Email</span><span style="overflow-wrap:anywhere">' + esc(s.email) + '</span>' : '') +
+          (showPii && s.phoneNumber ? '<span>Phone</span><span>' + esc(s.phoneNumber) + '</span>' : '') + '</div>' + stageControl + '<div class="student-card-actions">' + actions + '</div></article>';
       }).join('') + '</div>';
     }
 
@@ -3594,9 +3599,12 @@
       });
       return o + '</tbody></table></div></div>';
     }
+    function coordPiiVisible_() {
+      return !!(state.showCoordPii && state.user && ['PG_Coordinator', 'SuperAdmin'].indexOf(state.user.role) > -1);
+    }
     function viewCoordinator() {
       if (!state.coordinator) return skeletonHtml();
-      var c = state.coordinator;
+      var c = state.coordinator, showPii = coordPiiVisible_();
       var out = '<h2 style="margin:0 0 20px">PG Coordinator Dashboard</h2>';
 
       // Stats
@@ -3614,7 +3622,7 @@
       else {
         out += '<p class="small muted">Bulk approval approves every currently pending student registration and sends each student the normal approval email.</p><div class="table-wrap"><table><thead><tr><th>Reg Number</th><th>Name</th><th>Programme</th><th>Email</th><th>Checks</th><th>Action</th></tr></thead><tbody>';
         c.pending.forEach(function (p) {
-          out += '<tr><td>' + esc(p.regNumber) + '</td><td>' + esc(p.fullName) + '</td><td>' + esc(p.programme) + '</td><td>' + esc(p.email) + '</td><td class="small">' + pendingChecks(p) + '</td>' +
+          out += '<tr><td>' + esc(p.regNumber) + '</td><td>' + esc(showPii ? p.fullName : '—') + '</td><td>' + esc(p.programme) + '</td><td>' + esc(showPii ? p.email : '—') + '</td><td class="small">' + pendingChecks(p) + '</td>' +
             '<td>' + (state.user && state.user.role === 'PG_Coordinator' ? '<button class="btn btn-primary btn-sm" data-action="approve" data-id="' + esc(p.regNumber) + '">Approve</button> ' +
             '<button class="btn btn-danger btn-sm" data-action="reject" data-id="' + esc(p.regNumber) + '">Reject</button>' : '<span class="small muted">PG Coordinator action</span>') + '</td></tr>';
         });
@@ -3629,7 +3637,7 @@
       else {
         out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Current stage</th><th>Requested stage</th><th>Note</th><th>Action</th></tr></thead><tbody>';
         sr.forEach(function (r) {
-          out += '<tr><td>' + esc(r.studentName) + '<br><span class="small muted">' + esc(r.regNumber) + '</span></td><td class="small">' + esc(r.currentStage) + '</td><td class="small"><strong>' + esc(r.requestedStage) + '</strong></td><td class="small pre">' + esc(r.note || '\u2014') + '</td>' +
+          out += '<tr><td>' + (showPii && r.studentName ? esc(r.studentName) + '<br><span class="small muted">' + esc(r.regNumber) + '</span>' : esc(r.regNumber)) + '</td><td class="small">' + esc(r.currentStage) + '</td><td class="small"><strong>' + esc(r.requestedStage) + '</strong></td><td class="small pre">' + esc(r.note || '\u2014') + '</td>' +
             '<td><button class="btn btn-primary btn-sm" data-action="stage-approve" data-id="' + esc(r.id) + '">Approve</button> <button class="btn btn-danger btn-sm" data-action="stage-decline" data-id="' + esc(r.id) + '">Decline</button></td></tr>';
         });
         out += '</tbody></table></div>';
@@ -3648,7 +3656,7 @@
       else {
         out += '<div class="table-wrap"><table><thead><tr><th></th><th>Reg</th><th>Name</th><th>Programme</th><th>Session</th><th>Main Supervisor</th><th>Co-supervisor (I)</th><th>Co-supervisor II</th><th>Thesis Title</th><th>Stage</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
         coordinatorFilteredStudents.forEach(function (s) {
-          out += '<tr><td>' + selBox(s.regNumber) + '</td><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td>' +
+          out += '<tr><td>' + selBox(s.regNumber) + '</td><td>' + esc(s.regNumber) + '</td><td>' + esc(showPii ? s.fullName : '—') + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td>' +
             '<td>' + esc(s.mainSupervisor || '—') + '</td><td>' + esc(s.coSupervisor || '—') + '</td><td>' + esc(s.secondCoSupervisor || '—') + '</td><td class="small">' + titleCell(s) + '<br>' + confirmTitleBtn(s) + '</td>' +
             '<td class="small">' + esc(s.currentStage) + '<br><select data-stage="' + esc(s.regNumber) + '" style="font-size:12px;margin-top:4px">' + selectableStages_(s, false).map(function (st) { return '<option' + (st === s.currentStage ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') + '</select></td><td>' + statusBadge(s.status) + '</td>' +
             '<td><button class="btn btn-outline btn-sm" data-action="assign-super" data-id="' + esc(s.regNumber) + '">Assign</button> ' +
@@ -3712,6 +3720,16 @@
       out += '<div class="card"><h4 style="margin:0 0 12px">Export Data</h4>' +
         '<button class="btn btn-outline" data-action="export-csv">Download CSV</button> ' +
         '<button class="btn btn-primary" data-action="backup" style="margin-left:8px">&#128190; Back up all data now</button> <span class="small muted">Copies the spreadsheet into a Backups folder.</span></div>';
+
+      // Personal details visibility toggle (PG Coordinator & SuperAdmin only; resets on reload / sign-out)
+      if (state.user && ['PG_Coordinator', 'SuperAdmin'].indexOf(state.user.role) > -1) {
+        out += '<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
+          '<div><h4 style="margin:0 0 4px">Student Personal Details</h4><p class="small muted" style="margin:0">' +
+          (showPii ? 'Names, passport photos, email addresses, and phone numbers are currently visible. Resets to hidden on reload or sign-out.' : 'Currently showing registration numbers only. Click to reveal names, passport photos, email addresses, and phone numbers for this session.') +
+          '</p></div>' +
+          '<button class="btn ' + (showPii ? 'btn-outline' : 'btn-primary') + '" data-action="toggle-coord-pii">' +
+          (showPii ? 'Hide names &amp; photos' : 'Show names &amp; photos') + '</button></div></div>';
+      }
 
       return out;
     }
@@ -5142,7 +5160,7 @@ function linkify(t) {
     }
     function viewSuperAdmin() {
       if (!state.impUsers) return skeletonHtml();
-      var out = '<h2 style="margin:0 0 4px">Super Admin</h2><p class="muted" style="margin:0 0 16px">Sign in as any active user with that user&rsquo;s full access, or open a read-only preview to see their dashboard without being able to change anything. Both are written to the Audit Log under your name &mdash; sign-ins and previews are logged separately.</p>' + calendarMiniCard() +
+      var out = '<h2 style="margin:0 0 4px">Super Admin</h2><p class="muted" style="margin:0 0 16px">Sign in as any active user with that user&rsquo;s full access (written to the Audit Log under your name), or open a read-only preview to see their dashboard without being able to change anything (not logged).</p>' + calendarMiniCard() +
         '<div class="card"><div class="field"><label>Find a user</label><input type="search" id="imp-search" placeholder="Name, ID, email or role" autocomplete="off"></div>';
       if (!state.impUsers.length) return out + '<p class="muted">No other active users.</p></div>';
       out += '<div class="table-wrap"><table><thead><tr><th>Name</th><th>ID</th><th>Role</th><th>Email</th><th></th></tr></thead><tbody>';
@@ -5972,6 +5990,10 @@ function linkify(t) {
         case 'stu-stats-pdf': printStudentStats(); break;
         case 'stu-stats-csv': csvStudentStats(); break;
         case 'hod-card': printCard(id); break;
+        case 'toggle-coord-pii':
+          state.showCoordPii = !state.showCoordPii;
+          render();
+          break;
         case 'export-csv':
           authed('api_exportData').then(function (csv) {
             var blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });   // BOM: Excel shows accented names correctly
