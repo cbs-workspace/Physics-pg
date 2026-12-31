@@ -2486,7 +2486,7 @@
       } else {
         out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Approvals</th><th>Status</th><th>Action</th></tr></thead><tbody>';
         list.forEach(function (x) {
-          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(x.regNumber) + '</strong><br><span class="small muted">' + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + (x.note ? '<br><span class="small muted">' + esc(x.note) + '</span>' : '') + '</td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">Main: ' + intentApprovalBadge(x.mainStatus) + (x.mainNote ? '<br><span class="muted">' + esc(x.mainNote) + '</span>' : '') + '<br>' + coLabelFor_(x) + ': ' + intentApprovalBadge(x.coStatus) + (x.coNote ? '<br><span class="muted">' + esc(x.coNote) + '</span>' : '') +
@@ -2499,17 +2499,19 @@
       return out + '</div>';
     }
     function presentationIntentCoordinatorCard(c) {
+      var showPii = coordPiiVisible_();
       var list = c.presentationIntents || [];
       var mine = list.filter(function (x) { return x.status === 'Pending Supervisors' && x.canAct && x.myRole; });
       var awaiting = list.filter(function (x) { return x.status === 'Pending Coordinator'; });
       var recent = list.filter(function (x) { return x.status !== 'Pending Coordinator' && mine.indexOf(x) === -1; }).slice(0, 12);
       var out = '<div class="card"><h4 style="margin:0 0 8px">Presentation Intents (' + awaiting.length + ' awaiting)</h4>' +
         '<p class="small muted" style="margin:0 0 12px">Approve to advance the student to the mapped stage, or return it for revision. Supervisor approvals restart after a return.</p>';
+      var showName = function (x) { return showPii && x.studentName; };
       if (mine.length) {
         out += '<h4 style="margin:0 0 8px">Supervisor approvals assigned to you (' + mine.length + ')</h4>' +
           '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Your role</th><th>Approvals</th><th>Action</th></tr></thead><tbody>';
         mine.forEach(function (x) {
-          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(showName(x) ? x.studentName : x.regNumber) + '</strong><br><span class="small muted">' + (showName(x) ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + (x.note ? '<br><span class="small muted">' + esc(x.note) + '</span>' : '') + '</td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">' + esc(x.myRole) + '</td>' +
@@ -2525,7 +2527,7 @@
           '<p class="small muted" style="margin:0 0 12px">If a supervisor is unable or unwilling to act, approve their slot here. It is recorded in the request history and the audit log; nobody is notified.</p>' +
           '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Approvals</th><th>Approve on behalf of</th></tr></thead><tbody>';
         stuck.forEach(function (x) {
-          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(showName(x) ? x.studentName : x.regNumber) + '</strong><br><span class="small muted">' + (showName(x) ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + '</td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">Main: ' + intentApprovalBadge(x.mainStatus) + '<br>' + coLabelFor_(x) + ': ' + intentApprovalBadge(x.coStatus) +
@@ -2539,7 +2541,7 @@
         out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Preferred month</th><th>Main approval</th><th>Co-supervisor (I) approval</th><th>Co-supervisor II approval</th><th>Action</th></tr></thead><tbody>';
         awaiting.forEach(function (x) {
           var target = intentMeta(x.kind).stage || x.targetStage;
-          out += '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong><br><span class="small muted">' + (x.studentName ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
+          out += '<tr><td><strong>' + esc(showName(x) ? x.studentName : x.regNumber) + '</strong><br><span class="small muted">' + (showName(x) ? esc(x.regNumber) + ' &middot; ' : '') + esc(x.currentStage) + '</span></td>' +
             '<td>' + esc(intentMeta(x.kind).label || x.kind) + (x.title ? '<br><strong class="small">' + esc(x.title) + '</strong>' : '') + (x.note ? '<br><span class="small muted">' + esc(x.note) + '</span>' : '') + '<br><span class="small">Advance to: <strong>' + esc(target) + '</strong></span></td>' +
             '<td class="small">' + esc(x.preferredMonth) + '</td>' +
             '<td class="small">' + intentApprovalBadge(x.mainStatus) + (x.mainBy ? '<br><span class="muted">' + esc(x.mainBy) + '</span>' : '') + '</td>' +
@@ -2552,7 +2554,7 @@
       if (recent.length) {
         out += '<h4 style="margin:16px 0 8px">Recent decisions</h4><div class="table-wrap"><table><thead><tr><th>Student</th><th>Request</th><th>Status</th><th>Stage applied</th><th>Date</th></tr></thead><tbody>' +
           recent.map(function (x) {
-            return '<tr><td><strong>' + esc(x.studentName || x.regNumber) + '</strong>' + (x.studentName ? '<br><span class="small muted">' + esc(x.regNumber) + '</span>' : '') + '</td><td class="small">' + esc(intentMeta(x.kind).label || x.kind) + ' &middot; ' + esc(x.preferredMonth) + '</td><td>' + statusBadge(x.status) + '</td><td class="small">' + esc(x.stageApplied || '—') + '</td><td class="small">' + esc(x.updatedAt || x.createdAt) + '</td></tr>';
+            return '<tr><td><strong>' + esc(showName(x) ? x.studentName : x.regNumber) + '</strong>' + (showName(x) ? '<br><span class="small muted">' + esc(x.regNumber) + '</span>' : '') + '</td><td class="small">' + esc(intentMeta(x.kind).label || x.kind) + ' &middot; ' + esc(x.preferredMonth) + '</td><td>' + statusBadge(x.status) + '</td><td class="small">' + esc(x.stageApplied || '—') + '</td><td class="small">' + esc(x.updatedAt || x.createdAt) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }
       return out + '</div>';
@@ -2672,7 +2674,7 @@
         '<div class="field" style="max-width:340px"><label>Show stage</label><select id="pipe-filter"><option value="">All stages</option>' + optionsHtml(JOURNEY_STAGES, null, f) + '</select></div>';
       if (!rows.length) return out + '<p class="muted">No students at this stage.</p></div>';
       out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Stage</th><th>Waiting on</th><th>Days</th><th>Details</th><th></th></tr></thead><tbody>' + rows.map(function (x) {
-        return '<tr><td>' + esc(x.studentName) + '<br><span class="small muted">' + esc(x.regNumber) + ' &middot; ' + esc(x.programme) + '</span></td><td class="small">' + esc(x.stage) + '</td><td class="small"><strong>' + esc(x.waitingOn) + '</strong></td><td class="small">' + esc(x.waitingDays === '' ? '' : x.waitingDays) + '</td>' +
+        return '<tr><td><strong>' + esc(x.regNumber) + '</strong><br><span class="small muted">' + esc(x.programme) + '</span></td><td class="small">' + esc(x.stage) + '</td><td class="small"><strong>' + esc(x.waitingOn) + '</strong></td><td class="small">' + esc(x.waitingDays === '' ? '' : x.waitingDays) + '</td>' +
           '<td class="small">' + (x.title ? 'Title: ' + esc(x.title) + '<br>' : '') + (x.detail || []).map(esc).join('<br>') + '</td>' +
           '<td>' + (isCo && x.stage === '7 - Proposal Defence' ? '<button class="btn btn-outline btn-sm" data-action="defence-outcome" data-id="' + esc(x.regNumber) + '">Record defence outcome</button>' : isCo && x.stage === SECOND_INTERNAL_STAGE ?
             (x.secondInternal ? '<button class="btn btn-outline btn-sm" data-action="second-internal" data-id="' + esc(x.regNumber) + '">Record 2nd internal</button>' : '<button class="btn btn-outline btn-sm" data-action="assign-second-internal" data-id="' + esc(x.regNumber) + '">Assign 2nd internal</button>') : '') + '</td></tr>';
@@ -3536,7 +3538,7 @@
         }
         var stage = esc(s.currentStage || 'Not set');
         var stageControl = role === 'coordinator' ? '<div class="field" style="margin:8px 0 0"><label>Update journey stage</label><select data-stage="' + esc(s.regNumber) + '" style="width:100%;font-size:12px">' + selectableStages_(s, false).map(function (st) { return '<option' + (st === s.currentStage ? ' selected' : '') + '>' + esc(st) + '</option>'; }).join('') + '</select></div>' : '';
-        var showPii = role !== 'coordinator' || coordPiiVisible_();
+        var showPii = role === 'coordinator' && coordPiiVisible_();
         var dispName = showPii ? (s.fullName || '') : '';
         var dispPhoto = showPii ? (s.passportFileId || '') : '';
         var initials = dispName ? String(dispName).trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase() : '?';
@@ -3589,12 +3591,12 @@
         '<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><button class="btn btn-outline btn-sm" data-action="csv-template">Download template</button><input type="file" id="csv-file" accept=".csv,.txt"><button class="btn btn-primary btn-sm" data-action="csv-import"' + (state.busy ? ' disabled' : '') + '>Import</button></div></div>';
     }
     function titleRequestsCard(c) {
-      var tr = c.titleRequests || [];
+      var tr = c.titleRequests || [], showPii = coordPiiVisible_();
       var o = '<div class="card"><h4 style="margin:0 0 12px">Title Change Requests (' + tr.length + ' pending)</h4>';
       if (!tr.length) return o + '<p class="muted">No pending title change requests.</p></div>';
       o += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Current title</th><th>Requested title</th><th>Reason</th><th>Action</th></tr></thead><tbody>';
       tr.forEach(function (r) {
-        o += '<tr><td>' + esc(r.studentName) + '<br><span class="small muted">' + esc(r.regNumber) + '</span></td><td class="small">' + esc(r.currentTitle || '\u2014') + '</td><td class="small"><strong>' + esc(r.requestedTitle) + '</strong></td><td class="small pre">' + esc(r.reason) + '</td>' +
+        o += '<tr><td>' + (showPii && r.studentName ? esc(r.studentName) + '<br><span class="small muted">' + esc(r.regNumber) + '</span>' : esc(r.regNumber)) + '</td><td class="small">' + esc(r.currentTitle || '\u2014') + '</td><td class="small"><strong>' + esc(r.requestedTitle) + '</strong></td><td class="small pre">' + esc(r.reason) + '</td>' +
           '<td><button class="btn btn-primary btn-sm" data-action="title-req-approve" data-id="' + esc(r.id) + '">Approve</button> <button class="btn btn-danger btn-sm" data-action="title-req-decline" data-id="' + esc(r.id) + '">Decline</button></td></tr>';
       });
       return o + '</tbody></table></div></div>';
@@ -3794,9 +3796,9 @@
       if (state.studentDisplay === 'cards') out += studentCardsHtml(h.students, 'hod');
       else if (!h.students.length) out += '<p class="muted">No students.</p>';
       else {
-        out += '<div class="table-wrap"><table><thead><tr><th>Reg</th><th>Name</th><th>Gender</th><th>Programme</th><th>Session</th><th>Stage</th><th>Main Supervisor</th><th>Co-supervisor (I)</th><th>Co-supervisor II</th><th>Thesis Title</th><th>Actions</th></tr></thead><tbody>';
+        out += '<div class="table-wrap"><table><thead><tr><th>Reg</th><th>Gender</th><th>Programme</th><th>Session</th><th>Stage</th><th>Main Supervisor</th><th>Co-supervisor (I)</th><th>Co-supervisor II</th><th>Thesis Title</th><th>Actions</th></tr></thead><tbody>';
         h.students.forEach(function (s) {
-          out += '<tr><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName) + '</td><td>' + esc(s.gender) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td>' +
+          out += '<tr><td>' + esc(s.regNumber) + '</td><td>' + esc(s.gender) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td>' +
             '<td class="small">' + esc(s.currentStage) + (s.stalled ? ' <span class="badge warn">stalled</span>' : '') + '</td><td>' + esc(s.mainSupervisor || '—') + '</td><td>' + esc(s.coSupervisor || '—') + '</td><td>' + esc(s.secondCoSupervisor || '—') + '</td><td class="small">' + titleCell(s) + '<br>' + confirmTitleBtn(s) + '</td>' +
             '<td><button class="btn btn-outline btn-sm" data-action="assign-super" data-id="' + esc(s.regNumber) + '">Assign</button> ' +
             '<button class="btn btn-outline btn-sm" data-action="hod-card" data-id="' + esc(s.regNumber) + '">Print record</button> <button class="btn btn-outline btn-sm" data-action="thread" data-id="' + esc(s.regNumber) + '">Messages</button> <button class="btn btn-outline btn-sm" data-action="timeline" data-id="' + esc(s.regNumber) + '">Journey</button></td></tr>';
@@ -3814,7 +3816,7 @@
       else {
         out += '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Type</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>';
         h.requests.forEach(function (r) {
-          out += '<tr><td>' + esc(r.studentName) + '<br><span class="small muted">' + esc(r.regNumber) + '</span></td><td>' + esc(r.type) + '</td><td class="small">' + esc(r.reason) + '</td><td>' + statusBadge(r.status === 'Declined' ? 'Rejected' : r.status) + (r.decidedBy ? '<br><span class="small muted">' + esc(r.decidedBy) + '</span>' : '') + '</td>' +
+          out += '<tr><td><strong>' + esc(r.regNumber) + '</strong></td><td>' + esc(r.type) + '</td><td class="small">' + esc(r.reason) + '</td><td>' + statusBadge(r.status === 'Declined' ? 'Rejected' : r.status) + (r.decidedBy ? '<br><span class="small muted">' + esc(r.decidedBy) + '</span>' : '') + '</td>' +
             '<td>' + (r.status === 'Pending' && (r.type === 'Stage change' || r.type === 'Title change') && state.user.role !== 'PG_Coordinator' ? '<span class="small muted">PG Coordinator decides</span>' : r.status === 'Pending' ? '<button class="btn btn-primary btn-sm" data-action="req-approve" data-id="' + esc(r.id) + '">Approve</button> <button class="btn btn-danger btn-sm" data-action="req-decline" data-id="' + esc(r.id) + '">Decline</button>' : '') + '</td></tr>';
         });
         out += '</tbody></table></div>';
@@ -3858,8 +3860,8 @@
       var h = state.hod; if (!h) return;
       printWin('PG Report', '<h1>' + esc(BRAND.schoolName || 'Department of Physics Postgraduate Journey') + ' — Statistics Report</h1><p>Generated ' + esc(h.generatedAt) + ' &middot; Total students: ' + h.totalStudents + '</p>' +
         statTable('By Programme', h.byProgramme) + statTable('By Gender', h.byGender) + statTable('By Session', h.bySession) + statTable('By Journey Stage', h.byStage) + statTable('Submissions by Status', h.bySubmissionStatus) +
-        '<h2>Student Register</h2><table><tr><th>Reg</th><th>Name</th><th>Gender</th><th>Programme</th><th>Session</th><th>Stage</th><th>Main Supervisor</th><th>Co-supervisor (I)</th><th>Co-supervisor II</th><th>Thesis Title</th></tr>' +
-        h.students.map(function (s) { return '<tr><td>' + esc(s.regNumber) + '</td><td>' + esc(s.fullName || '—') + '</td><td>' + esc(s.gender) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td><td>' + esc(s.currentStage) + '</td><td>' + esc(s.mainSupervisor) + '</td><td>' + esc(s.coSupervisor) + '</td><td>' + esc(s.secondCoSupervisor || '') + '</td><td>' + esc(s.thesisTitle || '') + '</td></tr>'; }).join('') + '</table>');
+        '<h2>Student Register</h2><table><tr><th>Reg</th><th>Gender</th><th>Programme</th><th>Session</th><th>Stage</th><th>Main Supervisor</th><th>Co-supervisor (I)</th><th>Co-supervisor II</th><th>Thesis Title</th></tr>' +
+        h.students.map(function (s) { return '<tr><td>' + esc(s.regNumber) + '</td><td>' + esc(s.gender) + '</td><td>' + esc(s.programme) + '</td><td>' + esc(sess(s)) + '</td><td>' + esc(s.currentStage) + '</td><td>' + esc(s.mainSupervisor) + '</td><td>' + esc(s.coSupervisor) + '</td><td>' + esc(s.secondCoSupervisor || '') + '</td><td>' + esc(s.thesisTitle || '') + '</td></tr>'; }).join('') + '</table>');
     }
     /* Printable student record: A4 form with the University logo, passport photo (fetched privately), sections and signature lines.
        Shared by single printing (printCard) and bulk printing (bulkPrintRecords). */
@@ -5232,14 +5234,14 @@ function linkify(t) {
     }
     function viewInspector() {
       if (!state.inspector) return skeletonHtml();
-      var out = '<h2 style="margin:0 0 20px">Submissions Review</h2>' + calendarMiniCard() + annCard_(state.annc) + '<input id="insp-q" type="search" placeholder="Search student, reg no., type or status…" style="max-width:420px;margin-bottom:16px">';
+      var out = '<h2 style="margin:0 0 20px">Submissions Review</h2>' + calendarMiniCard() + annCard_(state.annc) + '<input id="insp-q" type="search" placeholder="Search reg no., type or status…" style="max-width:420px;margin-bottom:16px">';
       if (!state.inspector.length) return out + '<div class="empty">No submissions yet.</div>';
       var open = function (s) { return s.status === 'Submitted' || s.status === 'Changes Requested' || s.status === 'Under Review'; };
       var card = function (sub) {
         var done = !open(sub);
-        return '<div class="card" data-q="' + esc((sub.studentName + ' ' + sub.regNumber + ' ' + sub.type + ' ' + sub.status).toLowerCase()) + '" style="margin-bottom:16px">' +
+        return '<div class="card" data-q="' + esc((sub.regNumber + ' ' + sub.type + ' ' + sub.status).toLowerCase()) + '" style="margin-bottom:16px">' +
           '<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><strong>' + esc(sub.type) + '</strong> <span class="muted small">&middot; ' + esc(sub.id) + '</span><br>' +
-          '<span class="small">' + esc(sub.studentName) + ' (' + esc(sub.regNumber) + ') ' + (sub.programme ? '&middot; ' + esc(sub.programme) : '') + (!done && sub.waitingDays >= 1 ? ' &middot; <span class="' + (sub.waitingDays >= 7 ? 'badge bad' : 'muted') + '">waiting ' + sub.waitingDays + ' day' + (sub.waitingDays === 1 ? '' : 's') + '</span>' : '') + '</span></div><div>' + statusBadge(sub.status) + '</div></div>' +
+          '<span class="small"><strong>' + esc(sub.regNumber) + '</strong> ' + (sub.programme ? '&middot; ' + esc(sub.programme) : '') + (!done && sub.waitingDays >= 1 ? ' &middot; <span class="' + (sub.waitingDays >= 7 ? 'badge bad' : 'muted') + '">waiting ' + sub.waitingDays + ' day' + (sub.waitingDays === 1 ? '' : 's') + '</span>' : '') + '</span></div><div>' + statusBadge(sub.status) + '</div></div>' +
           '<p style="margin:8px 0">' + (fileLinks(sub.driveFileUrls) ? readBtn(sub) : '<span class="muted small">No file link</span>') + '</p>' +
           (sub.endorsedBy ? '<p class="small" style="margin:0 0 8px">&#10003; Endorsed by ' + esc(sub.endorsedBy) + '</p>' : '<p class="small muted" style="margin:0 0 8px">Not yet endorsed by supervisor</p>') +
           (sub.reviewedBy ? '<p class="small muted" style="margin:0 0 8px">Last action by ' + esc(sub.reviewedBy) + ' on ' + esc(sub.reviewedAt) + '</p>' : '') +
